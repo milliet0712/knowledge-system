@@ -1,9 +1,11 @@
 // 详情页：卡片 + 局部关系图 + 关系分组（正反两侧自动合并）+ 路径探索
 import { h, typeChip, edgeChip, renderBody, toast, fmtYear } from '../ui.js';
+import { CONFIG } from '../config.js';
 import { store, getEntry, relationsOf, pathBetween, edgesOut, edgesIn } from '../store.js';
 import { edgeType } from '../schema.js';
 import { card, entryChip, href, resolveByName, edgeKindLabel, edgeStyle, emptyBox } from '../common.js';
 import { renderGraph } from '../graph.js';
+import { favButton } from '../fav.js';
 import { openEntryEditor, openRelationSheet, deleteEdgeWithConfirm } from '../editor.js';
 
 const depthState = { depth: 1 };
@@ -27,8 +29,13 @@ export function renderDetail(root, id) {
       typeChip(e.type, store.schema),
       h('span', { class: 'muted' }, fmtYear(e)),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'ghost', onclick: () => openEntryEditor(e, { onSaved: () => renderDetail(root, e.id), onDeleted: () => (location.hash = '#/') }) }, '编辑'),
-      h('button', { class: 'primary', onclick: () => openRelationSheet(e.id, { onDone: () => renderDetail(root, e.id) }) }, '＋ 加关系')
+      favButton(e.id, { label: true }),
+      CONFIG.allowEdit
+        ? h('button', { class: 'ghost', onclick: () => openEntryEditor(e, { onSaved: () => renderDetail(root, e.id), onDeleted: () => (location.hash = '#/') }) }, '编辑')
+        : null,
+      CONFIG.allowEdit
+        ? h('button', { class: 'primary', onclick: () => openRelationSheet(e.id, { onDone: () => renderDetail(root, e.id) }) }, '＋ 加关系')
+        : null
     ),
     h('h1', {}, e.name),
     e.aliases && e.aliases.length ? h('p', { class: 'aliases' }, e.aliases.join(' · ')) : null,
@@ -65,7 +72,7 @@ export function renderDetail(root, id) {
   // ── 关系分组 ──
   const groups = relationsOf(e.id);
   const relBox = h('div', { class: 'rel-groups' });
-  if (!groups.length) relBox.appendChild(emptyBox('还没有任何关系。点右上角「＋ 加关系」。'));
+  if (!groups.length) relBox.appendChild(emptyBox(CONFIG.allowEdit ? '还没有任何关系。点右上角「＋ 加关系」。' : '这个条目还没有任何关系。'));
   // 按 关系 / 层级归属 / 辅助关联 分大组
   const order = ['relation', 'hierarchy', 'association'];
   for (const kind of order) {
@@ -96,18 +103,20 @@ export function renderDetail(root, id) {
                 'span',
                 { class: 'rel-item' },
                 entryChip(it.other),
-                h(
-                  'button',
-                  {
-                    class: 'x',
-                    title: '删除这条关系',
-                    onclick: async () => {
-                      const ok = await deleteEdgeWithConfirm(it.edge, `${e.name} ${it.label} ${it.other ? it.other.name : ''}`);
-                      if (ok) renderDetail(root, e.id);
-                    },
-                  },
-                  '✕'
-                )
+                CONFIG.allowEdit
+                  ? h(
+                      'button',
+                      {
+                        class: 'x',
+                        title: '删除这条关系',
+                        onclick: async () => {
+                          const ok = await deleteEdgeWithConfirm(it.edge, `${e.name} ${it.label} ${it.other ? it.other.name : ''}`);
+                          if (ok) renderDetail(root, e.id);
+                        },
+                      },
+                      '✕'
+                    )
+                  : null
               )
             )
           )
@@ -125,6 +134,10 @@ export function renderDetail(root, id) {
         renderBody(e.body, {
           resolve: resolveByName,
           onLink: (name) => {
+            if (!CONFIG.allowEdit) {
+              toast(`库里还没有「${name}」这个条目`, 'info');
+              return;
+            }
             if (confirm(`库里还没有「${name}」，现在创建吗？`)) {
               openEntryEditor({ type: '概念', name, aliases: [], year: null, period: '', summary: '', question: '', body: '' }, { onSaved: (s) => (location.hash = href(s.id)) });
             }

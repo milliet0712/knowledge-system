@@ -1,10 +1,12 @@
 // 入口：路由 + 导航 + 启动
 import { h, toast } from './ui.js';
+import { CONFIG } from './config.js';
 import { init, subscribe, store } from './store.js';
 import { renderHome, renderList } from './views/home.js';
 import { renderDetail } from './views/detail.js';
 import { renderLineage, renderMatrix, renderPathView } from './views/explore.js';
 import { renderData } from './views/data.js';
+import { renderFavorites } from './views/favorites.js';
 import { openEntryEditor } from './editor.js';
 
 const TABS = [
@@ -13,6 +15,7 @@ const TABS = [
   { id: 'lineage', label: '谱系', icon: '⟲', hash: '#/lineage' },
   { id: 'matrix', label: '矩阵', icon: '▦', hash: '#/matrix' },
   { id: 'path', label: '路径', icon: '⇶', hash: '#/path' },
+  { id: 'fav', label: '收藏', icon: '★', hash: '#/fav' },
   { id: 'data', label: '数据', icon: '⚙', hash: '#/data' },
 ];
 
@@ -65,7 +68,15 @@ function route() {
   } else if (seg[0] === 'data') {
     renderData(view);
     active = 'data';
+  } else if (seg[0] === 'fav') {
+    renderFavorites(view);
+    active = 'fav';
   } else if (seg[0] === 'new') {
+    if (!CONFIG.allowEdit) {
+      toast('当前为只读模式，无法新建条目', 'err');
+      location.hash = '#/list';
+      return;
+    }
     openEntryEditor(null, { onSaved: (e) => (location.hash = `#/e/${encodeURIComponent(e.id)}`) });
     location.hash = '#/list';
     return;
@@ -116,9 +127,18 @@ function boot() {
     };
     requestAnimationFrame(tick);
   });
-  document.getElementById('btn-new').addEventListener('click', () => {
+  const btnNew = document.getElementById('btn-new');
+  btnNew.addEventListener('click', () => {
+    if (!CONFIG.allowEdit) {
+      toast('当前为只读模式，无法新建条目', 'err');
+      return;
+    }
     openEntryEditor(null, { onSaved: (e) => (location.hash = `#/e/${encodeURIComponent(e.id)}`) });
   });
+  if (!CONFIG.allowEdit) {
+    // 只读模式：按钮直接隐藏，页面上不留入口
+    btnNew.hidden = true;
+  }
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

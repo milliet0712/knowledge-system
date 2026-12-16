@@ -1,5 +1,5 @@
 // 离线缓存。改动代码后把 VERSION 加一，手机上刷新即可拿到新版本。
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `kb-${VERSION}`;
 const ASSETS = [
   './',
@@ -7,6 +7,8 @@ const ASSETS = [
   './manifest.webmanifest',
   './css/app.css',
   './js/app.js',
+  './js/config.js',
+  './js/fav.js',
   './js/schema.js',
   './js/seed.js',
   './js/seed/01-branches.js',
@@ -51,6 +53,7 @@ const ASSETS = [
   './js/views/detail.js',
   './js/views/explore.js',
   './js/views/data.js',
+  './js/views/favorites.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-180.png',

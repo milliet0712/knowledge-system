@@ -176,11 +176,25 @@ textarea.input { resize: vertical; line-height: 1.6; }
 }
 .filter.on { border-color: var(--c, var(--accent)); color: var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 10%, #fff); font-weight: 600; }
 .list { display: grid; gap: 8px; }
-.row-item { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.row-item { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .row-item:hover { border-color: #cbd5e1; }
+.row-link { flex: 1; min-width: 0; display: block; }
 .row-main { display: flex; align-items: center; gap: 8px; }
 .row-name { font-weight: 600; }
-.row-sub { display: flex; gap: 8px; font-size: 12.5px; margin-top: 2px; }
+.row-sub { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; margin-top: 2px; }
+.row-sub > span:first-child { flex: none; white-space: nowrap; }
+.row-sub > .clamp { flex: 1; min-width: 0; }
+.row-fav-link { flex: 1; min-width: 0; display: block; }
+
+/* ── 收藏 ── */
+.fav-btn {
+  flex: none; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 10px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink-3);
+  font-size: 16px; line-height: 1; cursor: pointer;
+}
+.fav-btn:hover { border-color: #cbd5e1; color: #d97706; }
+.fav-btn.on { color: #f59e0b; border-color: #fcd34d; background: #fffbeb; }
+.fav-btn.with-label { font-size: 13.5px; padding: 0 10px; display: inline-flex; align-items: center; gap: 2px; }
 
 /* ── 详情 ── */
 .detail-head { margin-bottom: 14px; }

@@ -1,5 +1,6 @@
 // 条目编辑 + 关系录入
 import { h, toast, openSheet, confirmDialog, typeChip, edgeChip } from './ui.js';
+import { CONFIG } from './config.js';
 import {
   store,
   getEntry,
@@ -17,7 +18,15 @@ function field(label, input, hint) {
   return h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), input, hint ? h('span', { class: 'field-hint' }, hint) : null);
 }
 
+// 只读模式下，编辑入口一律不打开（界面已隐藏，这里是第二道闸）
+function readonlyGuard() {
+  if (CONFIG.allowEdit) return false;
+  toast('当前为只读模式，无法修改知识库', 'err');
+  return true;
+}
+
 export function openEntryEditor(entry, { onSaved, onDeleted } = {}) {
+  if (readonlyGuard()) return null;
   const isNew = !entry;
   const draft = {
     id: entry ? entry.id : null,
@@ -132,6 +141,7 @@ export function openEntryEditor(entry, { onSaved, onDeleted } = {}) {
 
 // ── 关系录入 ──
 export function openRelationSheet(entryId, { onDone } = {}) {
+  if (readonlyGuard()) return null;
   const self = getEntry(entryId);
   if (!self) return null;
   const usable = store.schema.edgeTypes.filter(
@@ -283,6 +293,7 @@ export function openRelationSheet(entryId, { onDone } = {}) {
 }
 
 export async function deleteEdgeWithConfirm(edge, label) {
+  if (readonlyGuard()) return false;
   const ok = await confirmDialog('删除关系', `确定删除这条关系：${label}？`);
   if (!ok) return false;
   await removeEdge(edge.id);

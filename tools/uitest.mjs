@@ -60,6 +60,14 @@ try {
     await sleep(250);
     await send('Page.navigate', { url: BASE + hash });
     await sleep(2200);
+    // 站点默认只读；这个测试要验证写入流程，所以临时打开开关并重绘
+    await ev(`import('/js/config.js').then((m) => {
+      m.CONFIG.allowEdit = true;
+      const b = document.getElementById('btn-new');
+      if (b) b.hidden = false;
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    })`);
+    await sleep(300);
   };
 
   await send('Page.enable');

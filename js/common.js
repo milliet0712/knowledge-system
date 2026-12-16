@@ -2,6 +2,7 @@
 import { h, typeChip, fmtYear } from './ui.js';
 import { store, getEntry, edgesOut, edgesIn } from './store.js';
 import { entityType, edgeType } from './schema.js';
+import { favButton } from './fav.js';
 
 export const href = (id) => `#/e/${encodeURIComponent(id)}`;
 
@@ -21,12 +22,17 @@ export function typeColor(type) {
   return t ? t.color : '#888';
 }
 
-export function entryRow(e) {
+export function entryRow(e, { fav = true } = {}) {
   return h(
-    'a',
-    { class: 'row-item', href: href(e.id) },
-    h('div', { class: 'row-main' }, h('span', { class: 'row-name' }, e.name), typeChip(e.type, store.schema, { small: true })),
-    h('div', { class: 'row-sub' }, [fmtYear(e) ? h('span', { class: 'muted' }, fmtYear(e)) : null, h('span', { class: 'muted clamp' }, e.summary || '')])
+    'div',
+    { class: 'row-item' },
+    h(
+      'a',
+      { class: 'row-link', href: href(e.id) },
+      h('div', { class: 'row-main' }, h('span', { class: 'row-name' }, e.name), typeChip(e.type, store.schema, { small: true })),
+      h('div', { class: 'row-sub' }, [fmtYear(e) ? h('span', { class: 'muted' }, fmtYear(e)) : null, h('span', { class: 'muted clamp' }, e.summary || '')])
+    ),
+    fav ? favButton(e.id) : null
   );
 }
 

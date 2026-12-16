@@ -1,5 +1,6 @@
 // 总览：问题域地图 + 阵营概览
 import { h, typeChip } from '../ui.js';
+import { CONFIG } from '../config.js';
 import { store, stats } from '../store.js';
 import { card, entryChip, entryRow, pointingTo, step, sectionTitle, emptyBox, href } from '../common.js';
 
@@ -264,7 +265,14 @@ export function renderList(root, { type = '', q = '' } = {}) {
     if (!composing) apply();
   });
 
-  root.appendChild(h('div', { class: 'list-head' }, h('h1', {}, type ? type : '全部条目'), h('a', { class: 'btn', href: '#/new' }, '＋ 新建条目')));
+  root.appendChild(
+    h(
+      'div',
+      { class: 'list-head' },
+      h('h1', {}, type ? type : '全部条目'),
+      CONFIG.allowEdit ? h('a', { class: 'btn', href: '#/new' }, '＋ 新建条目') : null
+    )
+  );
   root.appendChild(h('div', { class: 'search-box' }, input));
   root.appendChild(filters);
   root.appendChild(box);

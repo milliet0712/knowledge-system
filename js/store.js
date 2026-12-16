@@ -1,5 +1,6 @@
 // 内存索引 + 查询引擎 + 写入。数据量在万级以内，全量放内存最省事，也最快。
 import { db } from './db.js';
+import { CONFIG } from './config.js';
 import { DEFAULT_SCHEMA, edgeType, edgeLabel, canBeSide } from './schema.js';
 import { SEED } from './seed.js';
 
@@ -245,6 +246,12 @@ export function search(q) {
 }
 
 // ───────── 写入 ─────────
+// 只读模式下（CONFIG.allowEdit === false）所有写入入口一律拒绝。
+// 这是最后一道闸：即使有人绕过界面直接调函数，也改不动知识库数据。
+function assertWritable() {
+  if (!CONFIG.allowEdit) throw new Error('当前为只读模式，无法修改知识库');
+}
+
 export function validateEdge({ type, from, to }) {
   const et = edgeType(store.schema, type);
   if (!et) return '未知的关系类型';
@@ -265,6 +272,7 @@ export function validateEdge({ type, from, to }) {
 }
 
 export async function saveEntry(entry) {
+  assertWritable();
   const clean = {
     id: entry.id || uid('n'),
     type: entry.type,
@@ -287,6 +295,7 @@ export async function saveEntry(entry) {
 }
 
 export async function removeEntry(id) {
+  assertWritable();
   const related = [...edgesOut(id), ...edgesIn(id)];
   store.entries = store.entries.filter((e) => e.id !== id);
   store.edges = store.edges.filter((e) => e.from !== id && e.to !== id);
@@ -297,6 +306,7 @@ export async function removeEntry(id) {
 }
 
 export async function saveEdge({ type, from, to }) {
+  assertWritable();
   const err = validateEdge({ type, from, to });
   if (err) throw new Error(err);
   const edge = { id: uid('e'), type, from, to };
@@ -308,6 +318,7 @@ export async function saveEdge({ type, from, to }) {
 }
 
 export async function removeEdge(id) {
+  assertWritable();
   store.edges = store.edges.filter((e) => e.id !== id);
   await db.del('edges', id);
   reindex();
@@ -327,6 +338,7 @@ export function exportAll() {
 }
 
 export async function importAll(data, { mode = 'replace' } = {}) {
+  assertWritable();
   if (!data || !Array.isArray(data.entries) || !Array.isArray(data.edges)) {
     throw new Error('文件格式不对：需要包含 entries 和 edges');
   }
@@ -353,6 +365,7 @@ export async function importAll(data, { mode = 'replace' } = {}) {
 }
 
 export async function resetSeed() {
+  assertWritable();
   await writeSeed();
   await db.del('meta', 'schema');
   store.entries = clone(SEED.entries);

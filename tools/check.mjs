@@ -1,4 +1,7 @@
 // 数据层完整性自检：node tools/check.mjs
+// 自检要验证写入与升版逻辑，所以先把只读开关临时打开（只影响本次进程）。
+import { CONFIG } from '../js/config.js';
+CONFIG.allowEdit = true;
 import {
   init, store, stats, pathBetween, relationsOf, search,
   validateEdge, exportAll, saveEdge, removeEdge, saveEntry, removeEntry,

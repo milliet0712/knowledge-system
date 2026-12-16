@@ -108,7 +108,7 @@ try {
 
   // 3) 结果可点击
   const name = await ev(`(document.querySelector('.row-item .row-name')||{}).textContent||''`);
-  await ev(`document.querySelector('.row-item').click()`);
+  await ev(`document.querySelector('.row-item a.row-link').click()`);
   await sleep(700);
   const title = await ev(`(document.querySelector('.detail-head h1')||{}).textContent||''`);
   check('点击搜索结果能进详情', title === name && !!title, `点了「${name}」→ 详情「${title}」`);
