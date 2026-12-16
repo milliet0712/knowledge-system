@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>知识体系</title>
+  <meta name="description" content="有实体类型、有关系语义、有层级导航的知识体系" />
+  <meta name="theme-color" content="#3B7DF6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◈</span>
+      <span id="app-title">知识体系</span>
+    </div>
+    <div class="top-actions">
+      <button id="btn-search" class="icon-btn" aria-label="搜索" title="搜索">⌕</button>
+      <button id="btn-new" class="icon-btn primary" aria-label="新建条目" title="新建条目">＋</button>
+    </div>
+  </header>
+
+  <nav id="nav" class="tabbar" aria-label="主导航"></nav>
+
+  <main id="view" class="view"></main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

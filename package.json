@@ -1,0 +1,13 @@
+{
+  "name": "kb-app",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "关系化知识体系 App（PWA，本地存储）",
+  "scripts": {
+    "start": "python -m http.server 8765",
+    "check": "node tools/check.mjs",
+    "test": "node tools/searchtest.mjs && node tools/uitest.mjs",
+    "icons": "python tools/make_icons.py"
+  }
+}
