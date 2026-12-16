@@ -13,6 +13,17 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="stylesheet" href="css/app.css" />
   <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+  <!-- 百度统计：按官方要求静态写在 </head> 前，后台的「代码检查」才能识别。
+       不想统计时，把下面这段 <script> 整段删掉即可，js/analytics.js 会自动停止上报。 -->
+  <script>
+  var _hmt = _hmt || [];
+  (function() {
+  var hm = document.createElement("script");
+  hm.src = "https://hm.baidu.com/hm.js?6d14cfd14ecda9ed6e9f2cba27defad1";
+  var s = document.getElementsByTagName("script")[0];
+  s.parentNode.insertBefore(hm, s);
+  })();
+  </script>
 </head>
 <body>
   <header class="topbar">

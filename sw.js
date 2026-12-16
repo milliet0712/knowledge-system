@@ -1,5 +1,5 @@
 // 离线缓存。改动代码后把 VERSION 加一，手机上刷新即可拿到新版本。
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = `kb-${VERSION}`;
 const ASSETS = [
   './',
@@ -8,6 +8,7 @@ const ASSETS = [
   './css/app.css',
   './js/app.js',
   './js/config.js',
+  './js/analytics.js',
   './js/fav.js',
   './js/schema.js',
   './js/seed.js',

@@ -8,6 +8,7 @@ import { renderLineage, renderMatrix, renderPathView } from './views/explore.js'
 import { renderData } from './views/data.js';
 import { renderFavorites } from './views/favorites.js';
 import { openEntryEditor } from './editor.js';
+import { trackPageView, currentPath } from './analytics.js';
 
 const TABS = [
   { id: 'home', label: '总览', icon: '◎', hash: '#/' },
@@ -97,7 +98,11 @@ function boot() {
       titleEl.textContent = `${store.schema.name}知识体系`;
       document.title = `${store.schema.name}知识体系`;
       route();
-      window.addEventListener('hashchange', route);
+      window.addEventListener('hashchange', () => {
+        route();
+        // 首屏浏览由统计脚本自己上报，这里只补报切换后的路由，避免重复计数。
+        trackPageView(currentPath());
+      });
       subscribe(() => {
         // 数据变化后由各视图自己重绘；这里只负责标题
         titleEl.textContent = `${store.schema.name}知识体系`;
