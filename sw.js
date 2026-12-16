@@ -1,5 +1,5 @@
 // 离线缓存。改动代码后把 VERSION 加一，手机上刷新即可拿到新版本。
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `kb-${VERSION}`;
 const ASSETS = [
   './',
@@ -26,6 +26,13 @@ const ASSETS = [
   './js/seed/13-works-methods.js',
   './js/seed/14-supplements.js',
   './js/seed/15-fill-gaps.js',
+'./js/seed/16-shenme-phonology-morphology.js',
+'./js/seed/17-shenme-semantics-pragmatics.js',
+'./js/seed/18-shenme-syntax-text-style-contrastive.js',
+'./js/seed/19-shenme-phonetics-society-cognitive-neuro.js',
+'./js/seed/20-shenme-applied-corpus-typology-discourse.js',
+'./js/seed/21-shenme-psycholinguistics.js',
+'./js/seed/22-shenme-index.js',
   './js/seed/kit.js',
   './js/seed/rich.js',
   './js/seed/rich/01-branches.js',
@@ -43,6 +50,12 @@ const ASSETS = [
   './js/seed/rich/13-works-methods.js',
   './js/seed/rich/14-supplements.js',
   './js/seed/rich/15-fill-gaps.js',
+'./js/seed/rich/16-shenme-phonology-morphology.js',
+'./js/seed/rich/17-shenme-semantics-pragmatics.js',
+'./js/seed/rich/18-shenme-syntax-text-style-contrastive.js',
+'./js/seed/rich/19-shenme-phonetics-society-cognitive-neuro.js',
+'./js/seed/rich/20-shenme-applied-corpus-typology-discourse.js',
+'./js/seed/rich/21-shenme-psycholinguistics.js',
   './js/db.js',
   './js/store.js',
   './js/ui.js',

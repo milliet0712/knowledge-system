@@ -15,6 +15,12 @@ import './seed/12-history-typology.js';
 import './seed/13-works-methods.js';
 import './seed/14-supplements.js';
 import './seed/15-fill-gaps.js';
+import './seed/16-shenme-phonology-morphology.js';
+import './seed/17-shenme-semantics-pragmatics.js';
+import './seed/18-shenme-syntax-text-style-contrastive.js';
+import './seed/19-shenme-phonetics-society-cognitive-neuro.js';
+import './seed/20-shenme-applied-corpus-typology-discourse.js';
+import './seed/21-shenme-psycholinguistics.js';
 import { entries, edges } from './seed/kit.js';
 import { applyRich } from './seed/rich.js';
 import './seed/rich/04-phonetics-phonology.js';
@@ -32,8 +38,16 @@ import './seed/rich/14-supplements.js';
 import './seed/rich/15-fill-gaps.js';
 import './seed/rich/01-branches.js';
 import './seed/rich/02-domains-schools.js';
+import './seed/rich/16-shenme-phonology-morphology.js';
+import './seed/rich/17-shenme-semantics-pragmatics.js';
+import './seed/rich/18-shenme-syntax-text-style-contrastive.js';
+import './seed/rich/19-shenme-phonetics-society-cognitive-neuro.js';
+import './seed/rich/20-shenme-applied-corpus-typology-discourse.js';
+import './seed/rich/21-shenme-psycholinguistics.js';
 
 applyRich(entries);
+import { applyWorkIndex } from './seed/22-shenme-index.js';
+applyWorkIndex();
 
 export const SEED = {
   schemaId: 'linguistics',
