@@ -43,6 +43,29 @@ export function renderDetail(root, id) {
     e.question ? h('p', { class: 'question big' }, e.question) : null
   );
   root.appendChild(head);
+  detailTools(root,e);
+  // ── 正文 ──
+  if (e.body) {
+    root.appendChild(
+      card(
+        '知识详解',
+        renderBody(e.body, {
+          resolve: resolveByName,
+          onLink: (name) => {
+            if (!CONFIG.allowEdit) {
+              toast(`库里还没有「${name}」这个条目`, 'info');
+              return;
+            }
+            if (confirm(`库里还没有「${name}」，现在创建吗？`)) {
+              openEntryEditor({ type: '概念', name, aliases: [], year: null, period: '', summary: '', question: '', body: '' }, { onSaved: (s) => (location.hash = href(s.id)) });
+            }
+          },
+        })
+      )
+    );
+  }
+
+
 
   // ── 局部关系图 ──
   const graphHost = h('div', { class: 'graph-host' });
@@ -124,28 +147,7 @@ export function renderDetail(root, id) {
       );
     }
   }
-  root.appendChild(card('关系', h('p', { class: 'card-note' }, '每条关系只存一次：正向和反向都是从这一条边读出来的，所以不会出现两边说法不一致。'), relBox));
-
-  // ── 正文 ──
-  if (e.body) {
-    root.appendChild(
-      card(
-        '正文',
-        renderBody(e.body, {
-          resolve: resolveByName,
-          onLink: (name) => {
-            if (!CONFIG.allowEdit) {
-              toast(`库里还没有「${name}」这个条目`, 'info');
-              return;
-            }
-            if (confirm(`库里还没有「${name}」，现在创建吗？`)) {
-              openEntryEditor({ type: '概念', name, aliases: [], year: null, period: '', summary: '', question: '', body: '' }, { onSaved: (s) => (location.hash = href(s.id)) });
-            }
-          },
-        })
-      )
-    );
-  }
+  root.appendChild(card('关系', h('p', { class: 'card-note' }, '选择相关条目，继续探索。'), relBox));
 
   // ── 路径探索 ──
   const pathHost = h('div', { class: 'path-host' });
@@ -282,3 +284,5 @@ export function renderPathSteps(steps) {
   box.appendChild(h('p', { class: 'muted note' }, `共 ${steps.length} 跳`));
   return box;
 }
+
+import {detailTools} from '../study.js'

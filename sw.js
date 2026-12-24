@@ -1,7 +1,7 @@
 // 离线缓存。改动代码后把 VERSION 加一，手机上刷新即可拿到新版本。
-const VERSION = 'v6';
-const CACHE = `kb-${VERSION}`;
-const ASSETS = [
+const VERSION = 'study-v1';
+const CACHE = `lingua-knowledge-${VERSION}`;
+const ASSETS = ['./js/study.js','./js/learn-core.js','./css/study.css',
   './',
   './index.html',
   './manifest.webmanifest',
@@ -82,16 +82,16 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => (k.startsWith('lingua-knowledge-') || k==='kb-v6') && k !== CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
   e.respondWith(
-    caches.match(req).then((hit) => {
+    caches.open(CACHE).then(c=>c.match(req)).then((hit) => {
       if (hit) return hit;
       return fetch(req)
         .then((res) => {

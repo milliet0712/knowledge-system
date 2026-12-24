@@ -8,18 +8,17 @@ import { renderLineage, renderMatrix, renderPathView } from './views/explore.js'
 import { renderData } from './views/data.js';
 import { renderFavorites } from './views/favorites.js';
 import { openEntryEditor } from './editor.js';
-import { trackPageView, currentPath } from './analytics.js';
 
+
+import {dashboard,compare,review,notebook,quiz,books} from './study.js'
 const TABS = [
-  { id: 'home', label: '总览', icon: '◎', hash: '#/' },
-  { id: 'list', label: '条目', icon: '☰', hash: '#/list' },
-  { id: 'lineage', label: '谱系', icon: '⟲', hash: '#/lineage' },
-  { id: 'matrix', label: '矩阵', icon: '▦', hash: '#/matrix' },
-  { id: 'path', label: '路径', icon: '⇶', hash: '#/path' },
-  { id: 'fav', label: '收藏', icon: '★', hash: '#/fav' },
-  { id: 'data', label: '数据', icon: '⚙', hash: '#/data' },
-];
-
+ ['home','首页','⌂'],['list','百科','☰'],['compare','对比','◫'],['study','复习','▤'],['notes','笔记','✎'],
+ ['quiz','自测','✓'],['books','教材','▥'],['map','地图','◎'],['lineage','谱系','⟲'],['matrix','矩阵','▦'],['path','路径','⇶'],['fav','收藏','☆'],['data','数据','⚙']
+].map(([id,label,icon])=>({id,label,icon,hash:id==='home'?'#/':'#/'+id}))
+const pages=new Map(Object.entries({compare,study:review,notes:notebook,quiz,books,map:renderHome}))
+const brand=document.querySelector('.brand')
+brand.onclick=()=>location.hash='#/'
+brand.onkeydown=e=>{if(e.key==='Enter')brand.click()}
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 const titleEl = document.getElementById('app-title');
@@ -51,7 +50,7 @@ function route() {
   let active = 'home';
   view.innerHTML = '';
 
-  if (seg[0] === 'e' && seg[1]) {
+  if(pages.has(seg[0])){active=seg[0];pages.get(active)(view,params)} else if (seg[0] === 'e' && seg[1]) {
     renderDetail(view, decodeURIComponent(seg[1]));
     active = 'list';
   } else if (seg[0] === 'list') {
@@ -82,16 +81,23 @@ function route() {
     location.hash = '#/list';
     return;
   } else {
-    renderHome(view);
+    dashboard(view);
   }
 
+  document.title=(view.querySelector('h1')?.textContent||'语言学知识体系')+' · 知语'
   for (const a of nav.children) a.classList.toggle('on', a.dataset.id === active);
+  const current=nav.querySelector('.on')
+  if(current) current.scrollIntoView({inline:'nearest',block:'nearest'})
+  if(window.innerWidth<900)nav.scrollLeft=0
   view.scrollTop = 0;
   window.scrollTo(0, 0);
 }
 
 function boot() {
   buildNav();
+  const menu=h('dialog',{class:'navdialog'},h('button',{class:'lightBtn',onclick:()=>menu.close()},'关闭'),h('h2',{},'全部功能'),...TABS.map(t=>h('a',{href:t.hash,onclick:()=>menu.close()},t.label)))
+  document.body.append(menu)
+  document.querySelector('.top-actions').prepend(h('button',{class:'icon-btn menuBtn',onclick:()=>menu.showModal()},'菜单'))
   view.innerHTML = '<div class="loading">正在打开知识库…</div>';
   init()
     .then(() => {
@@ -101,7 +107,7 @@ function boot() {
       window.addEventListener('hashchange', () => {
         route();
         // 首屏浏览由统计脚本自己上报，这里只补报切换后的路由，避免重复计数。
-        trackPageView(currentPath());
+
       });
       subscribe(() => {
         // 数据变化后由各视图自己重绘；这里只负责标题

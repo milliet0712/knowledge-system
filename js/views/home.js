@@ -1,3 +1,4 @@
+import {comparison,searchEntries,clean} from '../learn-core.js'
 // 总览：问题域地图 + 阵营概览
 import { h, typeChip } from '../ui.js';
 import { CONFIG } from '../config.js';
@@ -13,7 +14,7 @@ export function renderHome(root) {
       'div',
       { class: 'hero' },
       h('h1', {}, `${store.schema.name}知识体系`),
-      h('p', { class: 'muted' }, '条目之间有类型的关系，理论挂在流派与问题域之下。点任何一个条目，看它在体系里的位置。'),
+      h('p', { class: 'muted' }, '按学科、问题或流派浏览，选择条目查看关联知识。'),
       h(
         'div',
         { class: 'stat-row' },
@@ -76,7 +77,7 @@ export function renderHome(root) {
           h(
             'div',
             { class: 'domain-group-head' },
-            g.schools.length ? g.schools.map((x) => h('a', { class: 'school-tag', href: href(x.id), style: `--c:${colorOf(x)}` }, x.name)) : h('span', { class: 'school-tag none' }, '未归流派')
+            g.schools.length ? g.schools.map((x) => h('a', { class: 'school-tag', href: href(x.id), style: `--c:${colorOf(x)}` }, x.name)) : h('span', { class: 'school-tag none' }, '其他理论')
           ),
           h('div', { class: 'chip-wrap' }, g.items.map((t) => entryChip(t)))
         )
@@ -102,7 +103,7 @@ export function renderHome(root) {
       )
     );
   }
-  root.appendChild(card('问题域地图', h('p', { class: 'card-note' }, '每个问题域下，按流派分列回答它的理论。这就是整个体系的主干。'), mapBox));
+  root.appendChild(card('问题域地图', h('p', { class: 'card-note' }, '选择你感兴趣的问题，比较不同流派的解释。'), mapBox));
 
   // ── 阵营概览 ──
   const schools = store.entries.filter((e) => e.type === '流派').sort((a, b) => (a.year || 0) - (b.year || 0));
@@ -120,7 +121,7 @@ export function renderHome(root) {
         'article',
         { class: 'school-card', style: `--c:${colorOf(sc)}` },
         h('a', { class: 'school-head', href: href(sc.id) }, h('h3', {}, sc.name), h('span', { class: 'muted' }, sc.period || '')),
-        h('p', { class: 'clamp' }, sc.summary || ''),
+        h('p', { class: 'clamp' }, clean(sc.summary)),
         h('div', { class: 'kv' }, h('span', { class: 'k' }, '理论'), h('div', { class: 'chip-wrap' }, theories.length ? theories.map((t) => entryChip(t, { small: true })) : h('span', { class: 'muted' }, '—'))),
         h('div', { class: 'kv' }, h('span', { class: 'k' }, '学者'), h('div', { class: 'chip-wrap' }, scholars.length ? scholars.map((t) => entryChip(t, { small: true })) : h('span', { class: 'muted' }, '—'))),
         rivals.length
@@ -144,7 +145,15 @@ export function renderHome(root) {
 
 function branchPlate(b) {
   const kids = step(b.id, 'branchof', 'out');
-  const n = pointingTo(b.id, 'branch').length;
+  const seen = new Set(), ids = new Set()
+  function visit(branch){
+    if(seen.has(branch.id))return
+    seen.add(branch.id)
+    pointingTo(branch.id,'branch').forEach(e=>ids.add(e.id))
+    step(branch.id,'branchof','out').forEach(visit)
+  }
+  visit(b)
+  const n=ids.size
   return h(
     'article',
     { class: 'branch-plate', style: `--c:${colorOf(b)}` },
@@ -153,7 +162,7 @@ function branchPlate(b) {
       { class: 'branch-plate-head', href: href(b.id) },
       h('span', { class: 'branch-icon' }, '❖'),
       h('h3', {}, b.name),
-      h('span', { class: 'muted' }, `${n} 条目`)
+      h('span', { class: 'muted' }, `含下级 ${n} 条目`)
     ),
     b.summary ? h('p', { class: 'clamp muted' }, b.summary) : null,
     kids.length ? h('div', { class: 'branch-grid' }, kids.map((k) => branchChip(k))) : null
@@ -220,24 +229,15 @@ export function renderList(root, { type = '', q = '' } = {}) {
     let items = store.entries;
     if (t) items = items.filter((e) => e.type === t);
     if (query) {
-      const ql = query.toLowerCase();
-      items = items
-        .map((e) => {
-          let sc = 0;
-          if (e.name.toLowerCase().includes(ql)) sc += 10;
-          if ((e.aliases || []).some((a) => a.toLowerCase().includes(ql))) sc += 6;
-          if ((e.summary || '').toLowerCase().includes(ql)) sc += 3;
-          if ((e.body || '').toLowerCase().includes(ql)) sc += 1;
-          return { e, sc };
-        })
-        .filter((x) => x.sc)
-        .sort((a, b) => b.sc - a.sc)
-        .map((x) => x.e);
+      const pair=comparison(items,query)
+      items=pair.length>1?pair:searchEntries(items,query)
     } else {
       items = items.slice().sort((a, b) => (a.year || 9999) - (b.year || 9999) || a.name.localeCompare(b.name, 'zh'));
     }
 
     box.innerHTML = '';
+    if(query&&items.length>1&&comparison(items,query).length>1)box.append(h('a',{class:'go',href:'#/compare?ids='+items.map(e=>e.id).join(',')},'并排对比这些条目'))
+
     if (!items.length) {
       box.appendChild(emptyBox(query ? `没有匹配「${query}」的条目` : '没有匹配的条目'));
     } else {

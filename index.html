@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>知识体系</title>
-  <meta name="description" content="有实体类型、有关系语义、有层级导航的知识体系" />
+  <title>语言学知识体系 · 知语</title>
+  <meta name="description" content="查找中英文语言学术语，对比理论，探索知识图谱与间隔复习。" />
   <meta name="theme-color" content="#3B7DF6" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -12,34 +12,23 @@
   <link rel="icon" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="stylesheet" href="css/app.css" />
-  <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-  <!-- 百度统计：按官方要求静态写在 </head> 前，后台的「代码检查」才能识别。
-       不想统计时，把下面这段 <script> 整段删掉即可，js/analytics.js 会自动停止上报。 -->
-  <script>
-  var _hmt = _hmt || [];
-  (function() {
-  var hm = document.createElement("script");
-  hm.src = "https://hm.baidu.com/hm.js?6d14cfd14ecda9ed6e9f2cba27defad1";
-  var s = document.getElementsByTagName("script")[0];
-  s.parentNode.insertBefore(hm, s);
-  })();
-  </script>
+  <link rel="stylesheet" href="css/study.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
+    <div class="brand" role="link" tabindex="0">
       <span class="logo" aria-hidden="true">◈</span>
       <span id="app-title">知识体系</span>
     </div>
     <div class="top-actions">
-      <button id="btn-search" class="icon-btn" aria-label="搜索" title="搜索">⌕</button>
+      <button id="btn-search" class="icon-btn" aria-label="搜索" title="搜索">搜索</button>
       <button id="btn-new" class="icon-btn primary" aria-label="新建条目" title="新建条目">＋</button>
     </div>
   </header>
 
   <nav id="nav" class="tabbar" aria-label="主导航"></nav>
 
-  <main id="view" class="view"></main>
+  <main id="view" class="view"></main><footer class="indexFooter"><a href="./entry/index.html">语言学术语索引</a></footer>
 
   <script type="module" src="js/app.js"></script>
 </body>
