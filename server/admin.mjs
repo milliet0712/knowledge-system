@@ -11,11 +11,17 @@ export async function manage({b,path,env,now,hash,sql,reply,error,req,db}){
   await sql('INSERT INTO limits VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET n=n+1',bucket,now+600000).run()
   return error(401,'密钥不正确')
  }
+ if(path==='/api/admin/import'){
+  const rows=b.rows
+  if(!Array.isArray(rows)||!rows.length||rows.length>60||rows.some(r=>!Array.isArray(r)||r.length!==7||r.some(v=>typeof v!=='string'||!v.trim()||v.length>800)||!/^[-a-z0-9_]+$/i.test(r[6])||new Set(r.slice(2,5)).size!==3))return error(400,'题库格式无效，每次最多 60 题')
+  const changes=await db.batch(rows.map(row=>sql('INSERT OR IGNORE INTO cases VALUES(?,?)',row[1],JSON.stringify(row))))
+  return reply({added:changes.reduce((sum,x)=>sum+x.meta.changes,0)})
+ }
  if(path==='/api/admin/members'){
   const filter=String(b.filter||'').trim().toLowerCase().slice(0,100)
   const offset=Math.max(0,Math.min(10000000,Number(b.offset)||0))
   const [summary,people,logs]=await db.batch([
-   sql('SELECT count(*) AS total, count(CASE WHEN until>? THEN 1 END) AS paid FROM learners',now),
+   sql('SELECT (SELECT count(*) FROM cases) AS extra,count(*) AS total, count(CASE WHEN until>? THEN 1 END) AS paid FROM learners',now),
    sql('SELECT name,until FROM learners WHERE instr(name,?)>0 AND (?=0 OR until>?) ORDER BY rowid DESC LIMIT 21 OFFSET ?',filter,b.paid?1:0,now,offset),
    sql('SELECT name,action,stamp FROM actions ORDER BY rowid DESC LIMIT 8')
   ])

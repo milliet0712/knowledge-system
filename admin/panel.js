@@ -3,8 +3,8 @@ const el=(tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=t
 let key='',offset=0,timer,epoch=0,working=false
 function lock(){
  clearTimeout(timer);key='';epoch++;offset=0
- for(const id of ['stats','people','logs','msg'])$(id).replaceChildren()
- $('key').value=$('filter').value=''
+ for(const id of ['stats','people','logs','msg','count'])$(id).replaceChildren()
+ $('bank').value=$('key').value=$('filter').value=''
  $('board').hidden=$('leave').hidden=true
  $('gate').hidden=false
 }
@@ -28,6 +28,7 @@ async function load(change){
   const d=await api('members',{filter:$('filter').value,paid:$('paid').checked,offset})
   $('gate').hidden=true
   $('leave').hidden=$('board').hidden=false
+  $('count').textContent='当前共 '+(12+d.extra)+' 题 · 含 '+d.extra+' 道私有题'
   $('stats').replaceChildren('注册账户',el('strong',d.total),'有效会员',el('strong',d.paid),'非会员',el('strong',d.total-d.paid))
   $('people').replaceChildren()
   if(!d.members.length)$('people').append(el('p','暂无匹配用户'))
@@ -53,3 +54,18 @@ $('login').onsubmit=e=>{e.preventDefault();key=$('key').value.trim();$('key').va
 $('search').onsubmit=e=>{e.preventDefault();offset=0;load()}
 $('prev').onclick=()=>{offset-=20;load()}
 $('next').onclick=()=>{offset+=20;load()}
+
+$('upload').onsubmit=async e=>{
+ e.preventDefault()
+ const file=$('bank').files[0]
+ if(!file||file.size>128000)return $('msg').textContent='请选择 128 KB 以内的题库'
+ try{
+  const rows=JSON.parse(await file.text())
+  if(!Array.isArray(rows))throw Error('请选择正确的题库')
+  if(!confirm('导入 '+rows.length+' 道题，重复题干将被跳过？'))return
+  const result=await api('import',{rows})
+  $('bank').value=''
+  await load()
+  alert('新增 '+result.added+' 题')
+ }catch(e){alert(e.message)}
+}

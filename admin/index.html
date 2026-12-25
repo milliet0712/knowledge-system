@@ -9,5 +9,6 @@
 <section><h2>会员管理</h2><form id="search"><input type="search" id="filter" placeholder="搜索用户名" aria-label="搜索用户名"><label><input id="paid" type="checkbox"> 仅有效会员</label><button>查询</button></form>
 <p>手动开通不会发起扣款。续期从当前有效期结束时开始计算。</p>
 <div id="people"></div><div class="row"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></section>
+<section><h2>会员题库</h2><p id="count"></p><form id="upload"><input type="file" accept=".json" id="bank" required><button>导入题库</button></form><small>相同题干自动跳过。请使用站长专属的 JSON 题库文件。</small></section>
 <section><h2>最近的会员操作</h2><div id="logs"></div></section></div></main>
 <script type="module" src="/admin/panel.js"></script></html>

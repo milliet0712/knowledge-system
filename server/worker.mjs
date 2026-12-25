@@ -1,5 +1,5 @@
 import {manage} from './admin.mjs'
-import questions from './questions.mjs'
+import base from './questions.mjs'
 const ids=['th-interaction-hypothesis','th-output-hypothesis','cp-wtc','th-cooperation','th-speech-act','th-conceptual-metaphor','cp-phoneme','cp-inflection','cp-collocation','mt-questionnaire','th-noticing-hypothesis','cp-interlanguage']
 const day=86400000
 const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
@@ -17,7 +17,7 @@ async function api(req,db,url,env){
   const {value,done}=await reader.read()
   if(done)break
   size+=value.length
-  if(size>4096){await reader.cancel();return error(413,'请求过长')}
+  if(size>(url.pathname==='/api/admin/import'?128000:4096)){await reader.cancel();return error(413,'请求过长')}
   rawBody+=decoder.decode(value,{stream:true})
  }
  let b
@@ -28,6 +28,7 @@ async function api(req,db,url,env){
   await db.batch([
    sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
+   sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
    sql('CREATE TABLE IF NOT EXISTS actions(name TEXT,action TEXT,stamp INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY, n INTEGER, expires INTEGER)')
   ])
@@ -66,6 +67,8 @@ async function api(req,db,url,env){
  if(!user)return error(401,'请先登录')
  if(user.until<=now)return error(403,'此功能需要有效会员')
  const {name}=user
+ const extra=(await sql('SELECT content FROM cases ORDER BY rowid').all()).results.map(r=>JSON.parse(r.content))
+ const questions=base.concat(extra)
  if(path==='/api/next'){
   const {results:history}=await sql('SELECT q,level,due FROM reviews WHERE name=? ORDER BY level,due',name).all()
   const due=history.filter(r=>r.due<=now)
@@ -88,7 +91,7 @@ async function api(req,db,url,env){
   const level=correct?Math.min(5,(old?.level||0)+1):0
   const due=now+[600000,day,3*day,7*day,14*day,30*day][level]
   await sql('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?)',name,q,level,due).run()
-  return reply({correct,term,answer,reason,id:ids[q],due})
+  return reply({correct,term,answer,reason,id:ids[q]||questions[q][6],due})
  }
  return error(404,'未知请求')
 }

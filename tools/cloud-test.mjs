@@ -63,6 +63,16 @@ for(let i=0;i<12;i++){
 assert((await api('next',{review:true})).next>Date.now())
 db.exec('UPDATE reviews SET due=0')
 assert.equal((await api('next',{review:true})).due,12)
+const rows=[['输入假说','测试题','A','B','C','说明','th-input-hypothesis']]
+await api('admin/import',{rows},401)
+admin=env.ADMIN_KEY
+assert.equal((await api('admin/import',{rows})).added,1)
+assert.equal((await api('admin/import',{rows})).added,0)
+admin=''
+const privateQ=await api('next')
+assert.equal(privateQ.total,13)
+assert.equal(privateQ.answer,undefined)
+assert.equal((await api('answer',{ticket:privateQ.ticket,choice:'A'})).id,'th-input-hypothesis')
 db.exec('UPDATE learners SET until=1')
 await api('next',{},403)
 db.close()
