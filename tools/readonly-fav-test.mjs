@@ -109,12 +109,12 @@ try {
   const newRoute = await ev(`location.hash`);
   check('#/new 被重定向', newRoute !== '#/new', `当前 hash=${newRoute}`);
 
-  // ── 5. 数据页只留导出 ──
+  // ── 5. 数据页不提供整库导出 ──
   await go('#/data');
   const dataText = await ev(`document.body.innerText`);
   check('数据页没有「导入 JSON」', !/导入 JSON/.test(dataText || ''));
   check('数据页没有「恢复初始数据」', !/恢复初始数据/.test(dataText || ''));
-  check('数据页保留「导出 JSON」', /导出 JSON/.test(dataText || ''));
+  check('数据页没有「导出 JSON」', !/导出 JSON/.test(dataText || ''));
 
   // ── 6. 收藏：详情页按钮 ──
   await go('#/e/th-tg');

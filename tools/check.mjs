@@ -4,7 +4,7 @@ import { CONFIG } from '../js/config.js';
 CONFIG.allowEdit = true;
 import {
   init, store, stats, pathBetween, relationsOf, search,
-  validateEdge, exportAll, saveEdge, removeEdge, saveEntry, removeEntry,
+  validateEdge, saveEdge, removeEdge, saveEntry, removeEntry,
 } from '../js/store.js';
 import { db } from '../js/db.js';
 import { edgeType, canBeSide } from '../js/schema.js';
@@ -142,9 +142,6 @@ await removeEdge(e1.id);
 const tmp = await saveEntry({ type: '概念', name: '__自检临时__', aliases: [], year: 2000, summary: 'x' });
 await removeEntry(tmp.id);
 console.log('  条目增删: ✓');
-
-const dump = exportAll();
-console.log(`  导出: ✓ ${JSON.stringify(dump).length} 字符`);
 
 console.log('\n== 搜索 ==');
 for (const q of ['语域', 'register', '语境']) {

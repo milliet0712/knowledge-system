@@ -325,18 +325,7 @@ export async function removeEdge(id) {
   emit();
 }
 
-// ───────── 导入导出 ─────────
-export function exportAll() {
-  return {
-    app: 'kb-app',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    schema: store.schema,
-    entries: store.entries,
-    edges: store.edges,
-  };
-}
-
+// ───────── 导入 ─────────
 export async function importAll(data, { mode = 'replace' } = {}) {
   assertWritable();
   if (!data || !Array.isArray(data.entries) || !Array.isArray(data.edges)) {
