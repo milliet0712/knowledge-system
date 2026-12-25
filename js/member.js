@@ -24,7 +24,7 @@ async function call(path,body,done){
  try{
   const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
   const data=await r.json()
-  if(!r.ok){if(r.status===401||r.status===403)home({});notice.textContent=data.error;return}
+  if(!r.ok){if(r.status===401)home({});notice.textContent=data.error;return}
   notice.textContent=''
   done(data)
  }catch{notice.textContent='连接失败，请检查网络后重试。'}
@@ -36,7 +36,30 @@ function open(){
  box.showModal()
  call('me',{},home)
 }
+let mail=false
+function emailForm(mode,owner){
+ notice.textContent=''
+ const reg=mode==='register',reset=mode==='reset',bind=mode==='bind'
+ const email=h('input',{class:'input',type:'email',required:true,autocomplete:'email',placeholder:'邮箱地址'})
+ const password=h('input',{class:'input',type:'password',required:true,minlength:reg?12:1,maxlength:128,autocomplete:reg?'new-password':'current-password',placeholder:reg?'至少 12 位':'输入密码'})
+ const title=({register:'邮箱注册',login:'邮箱登录',reset:'找回密码',bind:'绑定已验证邮箱'})[mode]
+ panel.replaceChildren(heading(title),p('使用 Google Firebase 验证邮箱和管理密码。请勿使用其他网站的密码。'),
+  h('form',{onsubmit:e=>{
+   e.preventDefault()
+   call('email/'+mode,{email:email.value,password:password.value},r=>{
+    if(!r.message){home(r);return}
+    if(owner)home({...owner,bound:bind&&r.message.startsWith('绑定完成')})
+    else emailForm('login')
+    notice.textContent=r.message
+   })
+  }},h('label',{},'邮箱',email),reset?null:h('label',{},'密码',password),h('button',{class:'go',type:'submit'},reset?'发送重置链接':title),
+  mode==='login'?button('忘记密码',()=>emailForm('reset')):null,
+  !reg&&!reset?button('注册新邮箱',()=>emailForm('register',owner)):null,
+  button('返回',()=>home(owner||{}))),
+  p(owner?'先注册并验证邮箱，再在原账户中选择绑定。':'已有登录码？请先用登录码进入原账户，再绑定邮箱，避免建立两个账号。'))
+}
 function home(user){
+ if(user.emailEnabled)mail=true
  label.textContent=user.name?'账户':'登录'
  const perks=p('百科、参考文献和专题自测免费。会员可用进阶情境题和个性化复习，暂定 ¥12.90 / 月。')
  const local=p('会员练习随账户保存。普通笔记、收藏与基础复习仅保存在当前浏览器，共用设备时请留意。')
@@ -48,14 +71,14 @@ function home(user){
    panel.replaceChildren(heading(reg?'创建账户':'登录知语'),perks,
     h('form',{onsubmit:e=>{e.preventDefault();call(reg?'register':'login',{name:name.value.trim(),password:pass.value},registered)}},
      h('label',{},'用户名',name),cloud&&reg?p('注册后自动生成专属登录码，请保存。无需填写邮箱或银行卡。'):h('label',{},cloud?'登录码':'密码',pass),h('button',{class:'go',type:'submit'},reg?'注册并登录':'登录'),
-     button(reg?'已有账户，登录':'免费注册',()=>form(!reg))),local)
+     button(reg?'已有账户，登录':'免费注册',()=>form(!reg))),mail?button(reg?'邮箱注册':'邮箱登录',()=>emailForm(reg?'register':'login')):null,local)
   }
   return form(false)
  }
  const paid=user.until>Date.now()
  panel.replaceChildren(heading(user.name),p(paid?'会员有效至 '+date(user.until):user.until?'会员已到期':'免费账户'),perks,
  ...(paid?[button('进阶练习',()=>next(false),true),button('个性化复习',()=>next(true))]:[p('暂未开放在线支付。测试期间由管理员为账户开通会员。')]),
- local,button('退出登录',()=>call('logout',{},home)))
+ mail&&!user.bound&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
 }
 function next(review){
  const back=button('返回账户',()=>call('me',{},home))

@@ -1,3 +1,4 @@
+import {emailAuth} from './email.mjs'
 import {manage} from './admin.mjs'
 import base from './questions.mjs'
 const ids=['th-interaction-hypothesis','th-output-hypothesis','cp-wtc','th-cooperation','th-speech-act','th-conceptual-metaphor','cp-phoneme','cp-inflection','cp-collocation','mt-questionnaire','th-noticing-hypothesis','cp-interlanguage']
@@ -29,6 +30,7 @@ async function api(req,db,url,env){
    sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
+   sql('CREATE TABLE IF NOT EXISTS identities(uid TEXT PRIMARY KEY, name TEXT UNIQUE)'),
    sql('CREATE TABLE IF NOT EXISTS actions(name TEXT,action TEXT,stamp INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY, n INTEGER, expires INTEGER)')
   ])
@@ -59,7 +61,8 @@ async function api(req,db,url,env){
  const raw=req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-zhiyu=([a-f0-9]{40})(?:;|$)/)?.[1]
  const sid=raw?await hash(raw):null
  const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
- if(path==='/api/me')return reply(user||{})
+ if(path.startsWith('/api/email/'))return emailAuth({env,req,path,b,user,sql,db,hash,random,cookie,now,reply,error})
+ if(path==='/api/me')return reply({...user,...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
  if(path==='/api/logout'){
   if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
   return reply({},200,cookie(''))

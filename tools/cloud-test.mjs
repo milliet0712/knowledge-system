@@ -75,5 +75,20 @@ assert.equal(privateQ.answer,undefined)
 assert.equal((await api('answer',{ticket:privateQ.ticket,choice:'A'})).id,'th-input-hypothesis')
 db.exec('UPDATE learners SET until=1')
 await api('next',{},403)
+await api('email/login',{},503)
+const network=globalThis.fetch
+let verified=false
+const mail={email:'tester@example.org',password:'unique-test-password'}
+env.FIREBASE_API_KEY='mock'
+globalThis.fetch=async url=>Response.json(url.includes(':lookup')?{users:[{localId:'123',email:mail.email,emailVerified:verified}]}:{idToken:'fake'})
+try{
+ assert((await api('email/register',mail)).message)
+ await api('email/reset',{email:mail.email})
+ verified=true
+ await api('email/bind',mail)
+ await api('logout')
+ assert.equal((await api('email/login',mail)).name,name)
+ assert.equal((await api('me')).bound,true)
+}finally{globalThis.fetch=network}
 db.close()
 console.log('PASS cloud registration, session, expiry, 12 questions, review')
