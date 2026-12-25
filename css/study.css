@@ -10,3 +10,12 @@ body{font-size:16px}.brand{cursor:pointer;font-size:18px}.logo{font-size:28px}.t
 .indexFooter{text-align:center;font-size:14px;padding:10px 0 90px;color:#455b7c}@media print{.indexFooter{display:none}}
 .navdialog{border:0;border-radius:18px;width:min(90%,460px);color:var(--ink);padding:20px}.navdialog::backdrop{background:#11245466}.navdialog button{float:right}.navdialog a{display:inline-block;padding:14px;width:33%;color:#234ac3;text-align:center}.menuBtn{display:none}
 @media(max-width:899px){.menuBtn{display:block}.tab:nth-child(n+6){display:none}.icon-btn{width:52px}.brand{font-size:16px;gap:4px}.tabbar{overflow:hidden}.intro .actions{gap:7px 13px}}
+.topic{display:flex;flex-direction:column;transition:border-color .18s,box-shadow .18s}.topic:hover{border-color:var(--tone);box-shadow:0 5px 18px #17275210}.topic .subtle{flex:1}.topicName{margin-top:6px}.topicResults .tri{margin-top:16px}.topicResults>.subtle{margin-bottom:10px}.refs{scroll-margin-top:80px}.refs ol{padding-left:24px;margin:12px 0 0}.refs li{padding:10px 0}.refs .actions{margin:4px 0;gap:18px}.refTag{display:inline-block;font-size:13px;color:#2553a3;background:#eaf3ff;border-radius:6px;margin-bottom:6px;padding:2px 9px}.refs li+li{border-top:1px solid #e4e9f0}.refs li p{font-size:16px;line-height:1.7}.view>.input{margin-top:14px}
+.membership{border:0;border-radius:20px;color:var(--ink);width:min(92vw,485px);padding:24px;line-height:1.65;max-height:90dvh;overflow:auto}
+.membership::backdrop{background:#10244466}
+.membership input{display:block;width:100%;margin:4px 0 14px}
+.membership button{margin:4px;white-space:normal;height:auto;min-height:40px}
+.membership [role=alert]{color:#b43524;margin-bottom:0}
+.membership h2{overflow-wrap:anywhere;margin:0 0 16px}
+.membership a{color:#234ac3}
+.membership h3~button{display:block;text-align:left;width:100%;margin:10px 0}

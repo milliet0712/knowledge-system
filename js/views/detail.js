@@ -1,3 +1,4 @@
+import {references,refNotice,sourceLabel} from '../references.js'
 // 详情页：卡片 + 局部关系图 + 关系分组（正反两侧自动合并）+ 路径探索
 import { h, typeChip, edgeChip, renderBody, toast, fmtYear } from '../ui.js';
 import { CONFIG } from '../config.js';
@@ -67,6 +68,16 @@ export function renderDetail(root, id) {
 
 
 
+  const refs=references(e,store)
+  const citations=refs.map(r=>h('li',{},h('span',{class:'refTag'},r.kind),h('p',{},r.text),
+    h('div',{class:'actions'},
+      r.id&&r.id!==e.id?h('a',{class:'txtLink',href:href(r.id)},'阅读书目'):null,
+      h('a',{class:'txtLink',target:'_blank',rel:'noopener noreferrer',href:r.url},sourceLabel(r)),
+      h('button',{class:'keyword',onclick:async()=>{
+        const text=r.text+(r.url.startsWith('https://doi.org/')?' '+r.url:'')
+        try{await navigator.clipboard.writeText(text);toast('书目信息已复制')}catch{prompt('复制书目信息',text)}
+      }},'复制书目'))))
+  root.append(h('section',{id:'references',class:'card refs'},h('h2',{},'参考文献'),h('p',{class:'subtle'},refNotice(refs)),h('ol',{},citations)))
   // ── 局部关系图 ──
   const graphHost = h('div', { class: 'graph-host' });
   const toggle = h(

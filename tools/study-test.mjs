@@ -16,3 +16,17 @@ assert.equal(new Set(es.map(x=>x.id)).size,827)
 console.log('通过数据、检索、对比、复习调度断言')
 
 assert.equal(searchEntries(es,'WTC')[0].name,'二语交际意愿')
+import {topics} from '../js/topics.js'
+import {references} from '../js/references.js'
+assert.equal(topics.length,30)
+for(const t of topics){
+ assert(t.terms.length>=5)
+ for(const term of t.terms)assert(es.some(e=>e.name===term),term)
+}
+let extra=0
+for(const e of es){
+ const refs=references(e,store)
+ assert(refs.length&&refs.every(r=>r.text&&r.url.startsWith('https://')),e.name)
+ if(refs[0].kind.includes('延伸')){extra++;assert.notEqual(e.type,'理论',e.name)}
+}
+console.log('仅提供延伸阅读',extra)

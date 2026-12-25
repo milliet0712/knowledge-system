@@ -1,3 +1,4 @@
+import {references,refNotice,sourceLabel} from '../js/references.js'
 import {SEED} from '../js/seed.js'
 import {clean} from '../js/learn-core.js'
 import {mkdirSync,writeFileSync} from 'node:fs'
@@ -11,7 +12,9 @@ const layout=(name,desc,body)=>`<!doctype html><html lang="zh-CN"><meta charset=
 for(const e of pages){
  const ids=SEED.edges.filter(x=>x.from===e.id||x.to===e.id).map(x=>x.from===e.id?x.to:x.from)
  const name=e.name+' '+(e.aliases[0]||'')
- const body='<small>'+esc(e.type)+'　'+esc(e.period)+'</small><h1>'+esc(name)+'</h1><p>'+esc(e.summary)+'</p><a href="../#/e/'+e.id+'">查看图谱、对比与复习</a><article>'+esc(e.body).replace(/【([^】]+)】/g,'<strong>$1</strong>').replaceAll('\n','<br>')+'</article><h2>相关条目</h2>'+pages.filter(x=>ids.includes(x.id)).map(a).join(' ')
+ const refs=references(e,SEED)
+ const bibliography='<h2>参考文献</h2><small>'+esc(refNotice(refs))+'</small><ol>'+refs.map(r=>'<li>'+esc(r.kind)+' · '+esc(r.text)+' <a rel="noreferrer" href="'+esc(r.url)+'">'+sourceLabel(r)+'</a></li>').join('')+'</ol>'
+ const body='<small>'+esc(e.type)+'　'+esc(e.period)+'</small><h1>'+esc(name)+'</h1><p>'+esc(e.summary)+'</p><a href="../#/e/'+e.id+'">查看图谱、对比与复习</a><article>'+esc(e.body).replace(/【([^】]+)】/g,'<strong>$1</strong>').replaceAll('\n','<br>')+'</article>'+bibliography+'<h2>相关条目</h2>'+pages.filter(x=>ids.includes(x.id)).map(a).join(' ')
  writeFileSync(new URL(e.id+'.html',dir),layout(name,e.summary,body))
 }
 writeFileSync(new URL('index.html',dir),layout('语言学术语索引','按类型查看所有语言学条目',[...new Set(pages.map(e=>e.type))].map(type=>'<h2>'+esc(type)+'</h2>'+pages.filter(e=>e.type===type).map(a).join(' ')).join('')))

@@ -10,12 +10,12 @@ import { renderFavorites } from './views/favorites.js';
 import { openEntryEditor } from './editor.js';
 
 
-import {dashboard,compare,review,notebook,quiz,books} from './study.js'
+import {dashboard,catalog,compare,review,notebook,quiz,books} from './study.js'
 const TABS = [
  ['home','首页','⌂'],['list','百科','☰'],['compare','对比','◫'],['study','复习','▤'],['notes','笔记','✎'],
- ['quiz','自测','✓'],['books','教材','▥'],['map','地图','◎'],['lineage','谱系','⟲'],['matrix','矩阵','▦'],['path','路径','⇶'],['fav','收藏','☆'],['data','数据','⚙']
+ ['topics','专题','▧'],['quiz','自测','✓'],['books','教材','▥'],['map','地图','◎'],['lineage','谱系','⟲'],['matrix','矩阵','▦'],['path','路径','⇶'],['fav','收藏','☆'],['data','数据','⚙']
 ].map(([id,label,icon])=>({id,label,icon,hash:id==='home'?'#/':'#/'+id}))
-const pages=new Map(Object.entries({compare,study:review,notes:notebook,quiz,books,map:renderHome}))
+const pages=new Map(Object.entries({topics:catalog,compare,study:review,notes:notebook,quiz,books,map:renderHome}))
 const brand=document.querySelector('.brand')
 brand.onclick=()=>location.hash='#/'
 brand.onkeydown=e=>{if(e.key==='Enter')brand.click()}

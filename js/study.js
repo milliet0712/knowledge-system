@@ -21,11 +21,28 @@ const trio=['输入假说','输出假说','互动假说']
 const compareURL=es=>'#/compare?ids='+es.map(e=>e.id).join(',')
 const related=e=>relationsOf(e.id).flatMap(g=>g.items).filter(x=>x.other)
 const english=e=>(e.aliases||[]).find(x=>/[a-zA-Z]/.test(x))
-const topics=[
- ['二语习得','输入、输出与互动',trio.concat(['监控模型','可理解性输入','中介语','注意假说','语言迁移'])],
- ['语用学','从字面意思到言外之意',['语用学','言语行为理论','合作原则','关联理论','礼貌理论','会话分析']],
- ['认知语言学','隐喻、范畴与构式',['认知语言学','概念隐喻理论','原型范畴理论','认知语法','构式语法','概念整合理论']]
-]
+import {topics} from './topics.js'
+function topicGrid(list){
+ return div('tri',...list.map(({i,name,question,terms,group})=>{
+  const es=byNames(terms), n=es.filter(e=>data.cards[e.id]?.count).length
+  return h('a',{href:'#/study?topic='+i,class:'topic c'+i%3},div('stripe'),div('eyebrow',group),div('topicName',name),sub(question),
+   h('progress',{max:es.length,value:n,'aria-label':name+'练习进度'}),row(div('subtle','已练 '+n+' / '+es.length),div('txtLink',n?'继续研读':'进入专题')))
+ }))
+}
+export function catalog(root,params){
+ const input=h('input',{type:'search',class:'input','aria-label':'搜索专题',placeholder:'搜索专题、问题或术语，例如 交际意愿、Krashen'})
+ const tags=row(),out=div('topicResults')
+ let group='全部'
+ function draw(){
+  const q=input.value.trim().toLowerCase()
+  tags.replaceChildren(...['全部',...new Set(topics.map(t=>t.group))].map(g=>btn(g,()=>{group=g;draw()},group===g?'go':'lightBtn')))
+  const list=topics.filter(t=>(group==='全部'||t.group===group)&&[t.name,t.question,t.task,...t.terms,...byNames(t.terms).flatMap(e=>e.aliases)].join(' ').toLowerCase().includes(q))
+  out.replaceChildren(sub('共 '+list.length+' 个专题'),list.length?topicGrid(list):sub('试试其他关键词或切换至全部分类。'))
+ }
+ input.oninput=draw
+ root.append(title('专题研读'),sub('每个专题从一个具体问题出发，读懂核心概念，再用任务和自测检验理解。'),input,tags,out)
+ draw()
+}
 function stash(es){
  let count=0
  for(const e of es)if(!data.cards[e.id]){data.cards[e.id]={due:0,count:0};count++}
@@ -80,12 +97,8 @@ export function dashboard(root){
  ['◫','理论对比','从不同角度并排读懂理论',compareURL(byNames(trio))],
  ['✓','快速自测','用 5 道题检查掌握情况','#/quiz']
  ].map(([i,a,b,url],n)=>h('a',{class:'work c'+n,href:url},div('glyph',i),div('',h('strong',{},a),sub(b))))),
- heading('专题研读',link('按教材学习','#/books','txtLink')),
- div('tri',...topics.map(([name,caption,names],i)=>{
- const es=byNames(names),n=es.filter(e=>data.cards[e.id]?.count).length
- return div('topic c'+i,div('stripe'),link(name,href(find(name==='二语习得'?'第二语言习得':name).id),'topicName'),sub(caption),
- h('progress',{max:es.length,value:n}),row(div('subtle','已练 '+n+' / '+es.length),link('进入专题','#/study?topic='+i,'txtLink')))
- })),heading('探索知识库',link('学科地图','#/map','txtLink')),
+ heading('专题研读',link('全部 '+topics.length+' 个专题','#/topics','txtLink')),
+ topicGrid([0,1,2,13,23,26].map(i=>topics[i])),heading('探索知识库',link('学科地图','#/map','txtLink')),
  div('shelf',...store.schema.entityTypes.map(t=>link(t.id+'  '+store.entries.filter(x=>x.type===t.id).length,'#/list?type='+encodeURIComponent(t.id),'shelfLink'))),
  row(link('资料提取','#/notes'),link('学术谱系','#/lineage'),link('流派矩阵','#/matrix'),link('关系路径','#/path'),link('数据管理','#/data')))
 }
@@ -109,7 +122,7 @@ function picture(es){
 export function detailTools(root,e){
  const note=h('textarea',{class:'input',rows:4,placeholder:'写下例句、疑问或阅读出处…','aria-label':'个人笔记'})
  note.value=data.notes[e.id]||''
- root.append(div('tools',e.id==='cp-wtc'?link('阅读 MacIntyre 等人（1998）的原文页面','https://www.jstor.org/stable/330224','txtLink'):null,row(btn(data.cards[e.id]?'查看复习计划':'加入复习',()=>{stash([e]);location.hash='#/study'},'go'),
+ root.append(div('tools',row(btn('参考文献',()=>document.getElementById('references')?.scrollIntoView({block:'start'})),btn(data.cards[e.id]?'查看复习计划':'加入复习',()=>{stash([e]);location.hash='#/study'},'go'),
  link('加入对比',compareURL([e])),btn('保存图片',()=>picture([e])),btn('复制链接',share),btn('打印 / PDF',()=>window.print())),
  h('details',{},h('summary',{},note.value?'查看我的笔记':'写笔记'),note,btn('保存笔记',()=>{data.notes[e.id]=note.value.trim();save();toast('笔记已更新')}))))
 }
@@ -142,18 +155,20 @@ function collection(root,es){
 export function review(root,params){
  const planned=store.entries.filter(e=>data.cards[e.id]),pending=due()
  const i=params.get('topic')
- if(i!==null&&/^[0-2]$/.test(i)){
-  const [name,caption,names]=topics[i]
-  root.append(title(name),sub(caption),link('复习中心','#/study','txtLink'))
-  collection(root,byNames(names));return
+ if(i!==null&&/^\d+$/.test(i)&&topics[i]){
+  const {name,question,terms,task,group}=topics[i], es=byNames(terms)
+  root.append(link('全部专题','#/topics','txtLink'),div('card',div('eyebrow',group),title(name),h('h2',{},question),sub(task),
+   row(link('对比前三项',compareURL(es.slice(0,3))),link('专题自测','#/quiz?topic='+i,'go'),link('复习中心','#/study'))),
+   heading('研读顺序',div('subtle','已练 '+es.filter(e=>data.cards[e.id]?.count).length+' / '+es.length)))
+  collection(root,es);return
  }
  root.append(title('复习中心'),sub('根据回忆难度调整下次复习时间。学习记录和笔记保存在当前浏览器。'),
  div('card',heading('待复习 '+pending.length+' 张',div('subtle','今日已练 '+(data.days[today()]||0)+' 次')),
  row(pending.length?btn('开始复习',()=>train(root,pending.slice(0,30)),'go'):null,planned.length?btn('加练 10 张',()=>train(root,shuffle(planned).slice(0,10))):null,link('随堂自测','#/quiz'),link('从教材选卡','#/books'))),
- heading('选择专题'),row(...topics.map(([name],i)=>link(name,'#/study?topic='+i)),btn('使用收藏',()=>{const es=store.entries.filter(x=>isFav(x.id));if(!es.length)return toast('先在百科中收藏条目');stash(es);refresh()})),
+ heading('选择专题'),row(link('浏览全部专题','#/topics'),btn('使用收藏',()=>{const es=store.entries.filter(x=>isFav(x.id));if(!es.length)return toast('先在百科中收藏条目');stash(es);refresh()})),
  heading('我的卡片 · '+planned.length,planned.length?btn('导出 Anki TSV',()=>exportDeck(planned)):null))
  function refresh(){root.replaceChildren();review(root,params)}
- if(!planned.length)root.append(div('card',sub('从「输入、输出与互动」开始，体验间隔复习。'),btn('加入二语习得专题',()=>{stash(byNames(topics[0][2]));refresh()},'go')))
+ if(!planned.length)root.append(div('card',sub('从「输入、输出与互动」开始，体验间隔复习。'),btn('加入二语习得专题',()=>{stash(byNames(topics[0].terms));refresh()},'go')))
  for(const e of planned.sort((a,b)=>data.cards[a.id].due-data.cards[b.id].due)){
   const d=data.cards[e.id]
   root.append(div('planRow',link(e.name,href(e.id),'txtLink'),div('subtle',d.due<=Date.now()?'待复习':'下次 '+new Date(d.due).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'})),btn('移出',()=>{if(confirm('移出「'+e.name+'」并清除该卡的复习进度？')){delete data.cards[e.id];save();refresh()}},'keyword')))
@@ -187,18 +202,20 @@ function shuffle(es){
  for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]]}
  return copy
 }
-export function quiz(root){
+export function quiz(root,params=new URLSearchParams()){
  const errors=data.errors.map(getEntry).filter(Boolean)
  root.append(title('随堂自测'),sub('根据释义选择条目，每轮最多 5 题。答错的条目会进入错题本和复习计划。'),
  row(...['理论','概念','学者','方法'].map(t=>btn(t+'自测',()=>start(store.entries.filter(e=>e.type===t)),'go'))),
  heading('错题本 · '+errors.length,errors.length?btn('重练错题',()=>start(errors)):null),...errors.map(e=>entryRow(e)))
  if(!errors.length)root.append(sub('还没有错题。'))
+ const index=params.get('topic')
+ if(index!==null&&/^\d+$/.test(index)&&topics[index])start(byNames(topics[index].terms))
  function start(es){
   const qs=shuffle(es).slice(0,5)
   let i=0,score=0
   function draw(){
    let e=qs[i]
-   if(!e){root.replaceChildren(title('答对 '+score+' / '+qs.length+' 题'),btn('查看错题本',()=>{root.replaceChildren();quiz(root)},'go'),link('复习中心','#/study'));return}
+   if(!e){root.replaceChildren(title('答对 '+score+' / '+qs.length+' 题'),topics[index]?.terms?link('返回专题','#/study?topic='+index):'',btn('查看错题本',()=>{root.replaceChildren();quiz(root)},'go'),link('复习中心','#/study'));return}
    const choices=shuffle([e,...shuffle(store.entries.filter(x=>x.type===e.type&&x.name!==e.name)).slice(0,3)])
    const card=div('flash',div('eyebrow',e.type+'   /   '+(i+1)+' of '+qs.length),h('h2',{},clean(e.summary).replaceAll(e.name,'____')))
    root.replaceChildren(title('根据释义选择正确条目'),card)

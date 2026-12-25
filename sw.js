@@ -1,7 +1,7 @@
 // 离线缓存。改动代码后把 VERSION 加一，手机上刷新即可拿到新版本。
-const VERSION = 'study-v1';
+const VERSION = 'study-v2';
 const CACHE = `lingua-knowledge-${VERSION}`;
-const ASSETS = ['./js/study.js','./js/learn-core.js','./css/study.css',
+const ASSETS = ['./js/member.js','./js/source-map.js','./js/topics.js','./js/references.js','./js/study.js','./js/learn-core.js','./css/study.css',
   './',
   './index.html',
   './manifest.webmanifest',
@@ -89,6 +89,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
+  if (new URL(req.url).pathname.startsWith('/api/')) return;
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
   e.respondWith(
     caches.open(CACHE).then(c=>c.match(req)).then((hit) => {

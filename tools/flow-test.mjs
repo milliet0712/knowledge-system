@@ -36,4 +36,8 @@ for(let i=0;i<5;i++){q('.answer').click();await click(i<4?'下一题':'查看成
 assert(root.textContent.includes('答对'))
 await visit('#/list?q=SLA','匹配 1 条')
 for(let p of ['map','lineage','path','matrix','fav','data'])await visit('#/'+p,({map:'宏观语言学',lineage:'时间线',path:'路径',matrix:'矩阵',fav:'收藏',data:'词表'})[p])
+await visit("#/topics","共 30 个专题")
+await visit("#/study?topic=29","专题自测")
+await click("专题自测");assert(q(".answer"))
+await visit("#/e/th-input-hypothesis","Krashen, S. D.")
 w.close()

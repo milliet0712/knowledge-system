@@ -1,0 +1,65 @@
+import {h} from './ui.js'
+const label=h('button',{class:'icon-btn',onclick:open},'登录')
+document.querySelector('.top-actions').prepend(label)
+const panel=h('div'),notice=h('p',{role:'alert'})
+const box=h('dialog',{class:'membership'},h('button',{class:'lightBtn',style:'float:right',onclick:()=>box.close()},'关闭'),panel,notice)
+document.body.append(box)
+const p=s=>h('p',{},s),heading=s=>h('h2',{},s)
+const button=(s,fn,primary=false)=>h('button',{type:'button',class:primary?'go':'lightBtn',onclick:fn},s)
+const date=ms=>new Date(ms).toLocaleString('zh-CN')
+let active=false
+async function call(path,body,done){
+ if(active)return
+ active=true
+ notice.textContent='正在加载…'
+ try{
+  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const data=await r.json()
+  if(!r.ok){if(r.status===401||r.status===403)home({});notice.textContent=data.error;return}
+  notice.textContent=''
+  done(data)
+ }catch{notice.textContent='连接失败，请检查网络后重试。'}
+ finally{active=false}
+}
+function open(){
+ if(active)return
+ panel.replaceChildren()
+ box.showModal()
+ call('me',{},home)
+}
+function home(user){
+ label.textContent=user.name?'账户':'登录'
+ const perks=p('百科、参考文献和专题自测免费。会员可用进阶情境题和个性化复习，暂定 ¥12.90 / 月。')
+ const local=p('会员练习随账户保存。普通笔记、收藏与基础复习仅保存在当前浏览器，共用设备时请留意。')
+ if(!user.name){
+  function form(reg){
+   notice.textContent=''
+   const name=h('input',{class:'input',required:true,autocomplete:'username',placeholder:'3–32 位英文、数字、_ 或 -'})
+   const pass=h('input',{class:'input',type:'password',autocomplete:reg?'new-password':'current-password',required:true,minlength:12,maxlength:128,placeholder:'12–128 位'})
+   panel.replaceChildren(heading(reg?'创建账户':'登录知语'),perks,
+    h('form',{onsubmit:e=>{e.preventDefault();call(reg?'register':'login',{name:name.value.trim(),password:pass.value},home)}},
+     h('label',{},'用户名',name),h('label',{},'密码',pass),h('button',{class:'go',type:'submit'},reg?'注册并登录':'登录'),
+     button(reg?'已有账户，登录':'免费注册',()=>form(!reg))),local)
+  }
+  return form(false)
+ }
+ const paid=user.until>Date.now()
+ panel.replaceChildren(heading(user.name),p(paid?'会员有效至 '+date(user.until):user.until?'会员已到期':'免费账户'),perks,
+ ...(paid?[button('进阶练习',()=>next(false),true),button('个性化复习',()=>next(true))]:[p('暂未开放在线支付。测试期间由管理员为账户开通会员。')]),
+ local,button('退出登录',()=>call('logout',{},home)))
+}
+function next(review){
+ const back=button('返回账户',()=>call('me',{},home))
+ call('next',{review},q=>{
+  panel.replaceChildren(heading(review?'个性化复习':'进阶练习'))
+  if(!q.ticket){panel.append(p(q.next?'已完成到期复习。下一次在 '+date(q.next):'先完成一道进阶练习，生成你的复习计划。'),button('进阶练习',()=>next(false),true),back);return}
+  panel.append(p('已练 '+q.studied+' / '+q.total+' · 待复习 '+q.due),h('h3',{},q.prompt))
+  for(const choice of q.options)panel.append(button(choice,()=>call('answer',{ticket:q.ticket,choice},a=>{
+   panel.replaceChildren(heading(a.correct?'回答正确':'再想一想'),p('你的选择 · '+choice),p('正确答案 · '+a.answer),p(a.reason),
+    h('a',{href:'#/e/'+a.id,onclick:()=>box.close()},'查阅「'+a.term+'」及文献'),p('下次复习 · '+date(a.due)),button('继续',()=>next(review),true),back)
+  })))
+  panel.append(back)
+ })
+}
+box.addEventListener('close',()=>panel.replaceChildren())
+call('me',{},u=>{label.textContent=u.name?'账户':'登录'})
