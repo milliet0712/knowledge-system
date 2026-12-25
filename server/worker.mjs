@@ -1,0 +1,96 @@
+import questions from './questions.mjs'
+const ids=['th-interaction-hypothesis','th-output-hypothesis','cp-wtc','th-cooperation','th-speech-act','th-conceptual-metaphor','cp-phoneme','cp-inflection','cp-collocation','mt-questionnaire','th-noticing-hypothesis','cp-interlanguage']
+const day=86400000
+const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
+const random=()=>hex(crypto.getRandomValues(new Uint8Array(20)))
+const hash=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))))
+const reply=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}})
+const error=(status,message)=>reply({error:message},status)
+let ready=false
+async function api(req,db,url){
+ if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('content-type')!=='application/json')return error(403,'请求来源不符')
+ if(!req.body)return error(400,'缺少请求内容')
+ const reader=req.body.getReader(),decoder=new TextDecoder()
+ let size=0,rawBody=''
+ while(true){
+  const {value,done}=await reader.read()
+  if(done)break
+  size+=value.length
+  if(size>4096){await reader.cancel();return error(413,'请求过长')}
+  rawBody+=decoder.decode(value,{stream:true})
+ }
+ let b
+ try{b=JSON.parse(rawBody+decoder.decode())}catch{return error(400,'格式有误')}
+ if(!b||typeof b!=='object')return error(400,'格式有误')
+ const sql=(s,...args)=>args.length?db.prepare(s).bind(...args):db.prepare(s)
+ if(!ready){
+  await db.batch([
+   sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
+   sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
+   sql('CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY, n INTEGER, expires INTEGER)')
+  ])
+  ready=true
+ }
+ const now=Date.now(),path=url.pathname
+ const cookie=v=>({'Set-Cookie':'__Host-zhiyu='+v+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+(v?604800:0)})
+ if(path==='/api/register'||path==='/api/login'){
+  const name=String(b.name||'').trim().toLowerCase()
+  if(!/^[a-z0-9_-]{3,32}$/.test(name))return error(400,'用户名需 3–32 位英文、数字、下划线或短横线')
+  const register=path==='/api/register'
+  const bucket=await hash((req.headers.get('CF-Connecting-IP')||'local')+path+Math.floor(now/600000))
+  const rate=await sql('INSERT INTO limits VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET n=n+1 RETURNING n',bucket,now+600000).first()
+  if(rate.n===1)await sql('DELETE FROM limits WHERE expires<?',now).run()
+  if(rate.n>(register?10:30))return error(429,'请在十分钟后再试')
+  const key=register?random():String(b.password||'').trim()
+  const credential=await hash(name+':'+key)
+  const token=random(),session=await hash(token)
+  if(register){
+   const result=await sql('INSERT OR IGNORE INTO learners(name,credential,session,expires) VALUES(?,?,?,?)',name,credential,session,now+7*day).run()
+   if(!result.meta.changes)return error(409,'用户名已被使用，请换一个')
+   return reply({name,until:0,key},200,cookie(token))
+  }
+  const user=await sql('UPDATE learners SET session=?,expires=?,ticket=NULL WHERE name=? AND credential=? RETURNING name,until',session,now+7*day,name,credential).first()
+  return user?reply(user,200,cookie(token)):error(401,'用户名或登录码有误')
+ }
+ const raw=req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-zhiyu=([a-f0-9]{40})(?:;|$)/)?.[1]
+ const sid=raw?await hash(raw):null
+ const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
+ if(path==='/api/me')return reply(user||{})
+ if(path==='/api/logout'){
+  if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
+  return reply({},200,cookie(''))
+ }
+ if(!user)return error(401,'请先登录')
+ if(user.until<=now)return error(403,'此功能需要有效会员')
+ const {name}=user
+ if(path==='/api/next'){
+  const {results:history}=await sql('SELECT q,level,due FROM reviews WHERE name=? ORDER BY level,due',name).all()
+  const due=history.filter(r=>r.due<=now)
+  if(b.review&&!due.length)return reply({next:history.length?Math.min(...history.map(r=>r.due)):null})
+  const unseen=questions.map((_,i)=>i).filter(i=>!history.some(r=>r.q===i))
+  const q=b.review?due[0].q:unseen.length?unseen[Math.floor(Math.random()*unseen.length)]:Math.floor(Math.random()*questions.length)
+  const prompt=questions[q][1],options=questions[q].slice(2,5)
+  for(let i=2;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]]}
+  const ticket=random()
+  await sql('UPDATE learners SET q=?,ticket=?,deadline=? WHERE session=?',q,ticket,now+900000,sid).run()
+  return reply({ticket,prompt,options,due:due.length,studied:history.length,total:questions.length})
+ }
+ if(path==='/api/answer'){
+  const t=await sql('UPDATE learners SET ticket=NULL WHERE session=? AND ticket=? AND deadline>? AND until>? RETURNING q',sid,String(b.ticket),now,now).first()
+  if(!t)return error(409,'题目已失效，请重新取题')
+  const q=t.q,[term,,answer,,,reason]=questions[q]
+  if(!questions[q].slice(2,5).includes(b.choice))return error(400,'选项无效')
+  const correct=b.choice===answer
+  const old=await sql('SELECT level FROM reviews WHERE name=? AND q=?',name,q).first()
+  const level=correct?Math.min(5,(old?.level||0)+1):0
+  const due=now+[600000,day,3*day,7*day,14*day,30*day][level]
+  await sql('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?)',name,q,level,due).run()
+  return reply({correct,term,answer,reason,id:ids[q],due})
+ }
+ return error(404,'未知请求')
+}
+export default {async fetch(req,env){
+ const url=new URL(req.url)
+ if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(req)
+ try{return await api(req,env.DB,url)}catch{return error(503,'账户服务暂不可用，请稍后再试')}
+}}

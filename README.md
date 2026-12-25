@@ -14,3 +14,25 @@
 ## 使用边界
 
 搜索框试试「输入假说和输出假说的区别」或 SLA。笔记页匹配 TXT、Markdown 中的已知名称及别名。导出的 TSV 可按两列导入 Anki。教材页按关联和术语匹配，仅作导读。自测从释义生成选择题，非真题。复习使用简化的间隔规则，非 FSRS。自测答错会加入待复习，错题本重练答对后移除错题。笔记页导出 JSON 是记录快照，不提供一键恢复。数据限当前浏览器与域名，勿清除站点数据。敏感内容不建议在共享设备输入。
+
+## 免费试用部署
+
+[用自己的 Cloudflare Free 账号部署知语](https://deploy.workers.cloudflare.com/?url=https://github.com/milliet0712/knowledge-system)
+
+选择自己的 GitHub 账户，为副本使用未占用的新仓库名，例如 zhiyu-study。保留 D1 数据库绑定 DB 与默认构建配置。只使用免费方案，遇到付费提示先停下。部署完成后打开分配的 workers.dev 地址。此副本与原站独立更新，原站用户不会被转走。域名变化后本地笔记与收藏不自动迁移。
+
+点击登录、免费注册，输入用户名，保存仅显示一次的登录码。不要将登录码发给别人。暂不支持找回，重新登录将使之前的会话失效。账户只保存会员练习数据。免费注册不自动开通会员，无收款功能。测试样题源码公开。
+
+站主可在自己的 Cloudflare D1 数据库控制台为已注册用户手动添加 30 天体验期。将 demo 换为实际用户名（小写）。每次执行会累加时间。
+
+```sql
+UPDATE learners SET until = max(until, unixepoch()*1000) + 2592000000 WHERE name = 'demo';
+```
+
+撤销体验权限可执行以下命令。
+
+```sql
+UPDATE learners SET until = 0 WHERE name = 'demo';
+```
+
+本地测试可运行 node tools/cloud-test.mjs（Node 24，临时 SQLite 模拟 D1 接口）。云端版与自托管 Node 版使用不同的账户数据库和登录方式。

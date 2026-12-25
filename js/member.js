@@ -7,6 +7,15 @@ document.body.append(box)
 const p=s=>h('p',{},s),heading=s=>h('h2',{},s)
 const button=(s,fn,primary=false)=>h('button',{type:'button',class:primary?'go':'lightBtn',onclick:fn},s)
 const date=ms=>new Date(ms).toLocaleString('zh-CN')
+const cloud=document.body.dataset.cloud==='free'
+function registered(user){
+ if(!user.key)return home(user)
+ label.textContent='账户'
+ const code=h('input',{class:'input',readonly:true,value:user.key,'aria-label':'专属登录码',onclick:e=>e.target.select()})
+ panel.replaceChildren(heading('请保存登录码'),p('用户名 · '+user.name),p('只显示一次。换设备登录时需要用户名和登录码，遗失后暂时无法找回。请保存到密码管理器，切勿转发。'),code,
+ button('复制登录码',async()=>{try{await navigator.clipboard.writeText(user.key);notice.textContent='已复制，请妥善保存'}catch{code.select();notice.textContent='请手动复制'}}),
+ button('已保存，进入账户',()=>{notice.textContent='';home({name:user.name,until:0})},true))
+}
 let active=false
 async function call(path,body,done){
  if(active)return
@@ -35,10 +44,10 @@ function home(user){
   function form(reg){
    notice.textContent=''
    const name=h('input',{class:'input',required:true,autocomplete:'username',placeholder:'3–32 位英文、数字、_ 或 -'})
-   const pass=h('input',{class:'input',type:'password',autocomplete:reg?'new-password':'current-password',required:true,minlength:12,maxlength:128,placeholder:'12–128 位'})
+   const pass=h('input',{class:'input',type:'password',autocomplete:reg?'new-password':'current-password',required:true,minlength:12,maxlength:128,placeholder:cloud?'注册时生成的 40 位登录码':'12–128 位'})
    panel.replaceChildren(heading(reg?'创建账户':'登录知语'),perks,
-    h('form',{onsubmit:e=>{e.preventDefault();call(reg?'register':'login',{name:name.value.trim(),password:pass.value},home)}},
-     h('label',{},'用户名',name),h('label',{},'密码',pass),h('button',{class:'go',type:'submit'},reg?'注册并登录':'登录'),
+    h('form',{onsubmit:e=>{e.preventDefault();call(reg?'register':'login',{name:name.value.trim(),password:pass.value},registered)}},
+     h('label',{},'用户名',name),cloud&&reg?p('注册后自动生成专属登录码，请保存。无需填写邮箱或银行卡。'):h('label',{},cloud?'登录码':'密码',pass),h('button',{class:'go',type:'submit'},reg?'注册并登录':'登录'),
      button(reg?'已有账户，登录':'免费注册',()=>form(!reg))),local)
   }
   return form(false)
