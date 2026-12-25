@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>站长后台 · 知语</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#192840;font:15px/1.6 system-ui,sans-serif}main{max-width:940px;margin:4vh auto;padding:16px}a{color:#214cb8;text-decoration:none}h1{font-size:27px}h2{font-size:18px}p{color:#55657b}section{background:white;border:1px solid #dee6f0;padding:20px;border-radius:18px;margin:16px 0}.row,form{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}input,button{font:inherit;padding:10px;border:1px solid #d5dfee;border-radius:10px;background:white;max-width:100%}button{cursor:pointer;color:#284fa4}button:disabled{opacity:.45}button.main{background:#2456cb;color:white;border-color:transparent}strong{font-size:29px;padding:0 18px 0 6px}.item{border-top:1px solid #edf0f6;padding:12px 0;overflow-wrap:anywhere}small{display:block;color:#58677d}#msg{color:#9a3919}.danger{color:#ab371c}
+</style>
+<main><div class="row spread"><a href="/">◈ 知语 / 返回学习</a><button id="leave" hidden>锁定后台</button></div><h1>站长后台</h1>
+<section id="gate"><form id="login"><input id="key" type="password" placeholder="站长密钥" aria-label="站长密钥" required autocomplete="off"><button class="main">进入后台</button></form><p>仅供站长使用。密钥只在当前页面内存中使用，闲置 10 分钟后自动锁定。</p></section>
+<div role="status" id="msg"></div>
+<div hidden id="board"><section id="stats"></section>
+<section><h2>会员管理</h2><form id="search"><input type="search" id="filter" placeholder="搜索用户名" aria-label="搜索用户名"><label><input id="paid" type="checkbox"> 仅有效会员</label><button>查询</button></form>
+<p>手动开通不会发起扣款。续期从当前有效期结束时开始计算。</p>
+<div id="people"></div><div class="row"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></section>
+<section><h2>最近的会员操作</h2><div id="logs"></div></section></div></main>
+<script type="module" src="/admin/panel.js"></script></html>

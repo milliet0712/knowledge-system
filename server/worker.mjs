@@ -1,3 +1,4 @@
+import {manage} from './admin.mjs'
 import questions from './questions.mjs'
 const ids=['th-interaction-hypothesis','th-output-hypothesis','cp-wtc','th-cooperation','th-speech-act','th-conceptual-metaphor','cp-phoneme','cp-inflection','cp-collocation','mt-questionnaire','th-noticing-hypothesis','cp-interlanguage']
 const day=86400000
@@ -7,7 +8,7 @@ const hash=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new 
 const reply=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}})
 const error=(status,message)=>reply({error:message},status)
 let ready=false
-async function api(req,db,url){
+async function api(req,db,url,env){
  if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('content-type')!=='application/json')return error(403,'请求来源不符')
  if(!req.body)return error(400,'缺少请求内容')
  const reader=req.body.getReader(),decoder=new TextDecoder()
@@ -27,11 +28,13 @@ async function api(req,db,url){
   await db.batch([
    sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
+   sql('CREATE TABLE IF NOT EXISTS actions(name TEXT,action TEXT,stamp INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY, n INTEGER, expires INTEGER)')
   ])
   ready=true
  }
  const now=Date.now(),path=url.pathname
+ if(path.startsWith('/api/admin/'))return manage({b,path,env,now,hash,sql,reply,error,req,db})
  const cookie=v=>({'Set-Cookie':'__Host-zhiyu='+v+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+(v?604800:0)})
  if(path==='/api/register'||path==='/api/login'){
   const name=String(b.name||'').trim().toLowerCase()
@@ -92,5 +95,5 @@ async function api(req,db,url){
 export default {async fetch(req,env){
  const url=new URL(req.url)
  if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(req)
- try{return await api(req,env.DB,url)}catch{return error(503,'账户服务暂不可用，请稍后再试')}
+ try{return await api(req,env.DB,url,env)}catch{return error(503,'账户服务暂不可用，请稍后再试')}
 }}

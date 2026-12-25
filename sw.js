@@ -1,5 +1,5 @@
 // 离线缓存。改动代码后把 VERSION 加一，手机上刷新即可拿到新版本。
-const VERSION = 'study-v4';
+const VERSION = 'study-v5';
 const CACHE = `lingua-knowledge-${VERSION}`;
 const ASSETS = ['./move.js','./js/member.js','./js/source-map.js','./js/topics.js','./js/references.js','./js/study.js','./js/learn-core.js','./css/study.css',
   './',
@@ -89,7 +89,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (new URL(req.url).pathname.startsWith('/api/')) return;
+  if (['/api/','/admin'].some(p=>new URL(req.url).pathname.startsWith(p))) return;
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
   e.respondWith(
     caches.open(CACHE).then(c=>c.match(req)).then((hit) => {

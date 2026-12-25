@@ -10,13 +10,14 @@ const DB={
   let args=[]
   return {bind(...values){args=values;return this},run:()=>({meta:st.run(...args)}),first:()=>st.get(...args),all:()=>({results:st.all(...args)})}
  },
- batch:items=>items.map(x=>x.run())
+ batch:items=>items.map(x=>{const r=x.all();return {...r,meta:db.prepare('SELECT changes() AS changes').get()}})
 }
-let cookie=''
+let cookie='',admin=''
+const env={DB}
 const origin='https://example.test'
 async function api(path,data={},status=200,from=origin){
- const req=new Request(origin+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',origin:from,cookie},body:JSON.stringify(data)})
- const r=await worker.fetch(req,{DB})
+ const req=new Request(origin+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',origin:from,cookie,"X-Admin-Key":admin},body:JSON.stringify(data)})
+ const r=await worker.fetch(req,env)
  assert.equal(r.status,status,path)
  assert.equal(r.headers.get('cache-control'),'no-store')
  if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
@@ -34,7 +35,22 @@ cookie=previous
 await api('next',{},401)
 await api('login',{name,password:'wrong'},401)
 await api('login',{name,password:key})
-db.prepare('UPDATE learners SET until=?').run(Date.now()+86400000)
+await api('admin/members',{},503)
+env.ADMIN_KEY=crypto.randomUUID()
+await api('admin/members',{},401)
+admin=env.ADMIN_KEY
+const stats=await api('admin/members')
+assert.equal(stats.total,1)
+assert.deepEqual(stats.members,[{name,until:0}])
+await api('admin/change',{name,until:0,action:'grant'})
+await api('admin/change',{name,until:0,action:'grant'},409)
+const result=await api('admin/members',{paid:true})
+assert.equal(result.paid,1)
+assert.equal(result.logs.length,1)
+await api('admin/change',{name,until:result.members[0].until,action:'revoke'})
+await api('next',{},403)
+await api('admin/change',{name,until:0,action:'grant'})
+admin=''
 for(let i=0;i<12;i++){
  const q=await api('next')
  assert.equal(q.studied,i)

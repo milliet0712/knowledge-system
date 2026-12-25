@@ -1,6 +1,6 @@
 import {cpSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 mkdirSync('dist',{recursive:true})
-for(const path of ['move.js','icons','css','entry','js','manifest.webmanifest','sw.js'])
+for(const path of ['admin','move.js','icons','css','entry','js','manifest.webmanifest','sw.js'])
  cpSync(path,'dist/'+path,{recursive:true})
 const html=readFileSync('index.html','utf8')
  .replace('<body>','<body data-cloud="free">')
