@@ -6,9 +6,9 @@ import {SEED} from '../js/seed.js'
 const db=new DatabaseSync(':memory:')
 const DB={
  prepare(s){
-  const st=db.prepare(s)
+  const st=()=>db.prepare(s)
   let args=[]
-  return {bind(...values){args=values;return this},run:()=>({meta:st.run(...args)}),first:()=>st.get(...args),all:()=>({results:st.all(...args)})}
+  return {bind(...values){args=values;return this},run:()=>({meta:st().run(...args)}),first:()=>st().get(...args),all:()=>({results:st().all(...args)})}
  },
  batch:items=>items.map(x=>{const r=x.all();return {...r,meta:db.prepare('SELECT changes() AS changes').get()}})
 }
@@ -90,5 +90,43 @@ try{
  assert.equal((await api('email/login',mail)).name,name)
  assert.equal((await api('me')).bound,true)
 }finally{globalThis.fetch=network}
+await api('wx/create',{},503)
+// Simulated provider uses disposable keys. Test calls never contact WeChat.
+const algo={name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'}
+const pair=await crypto.subtle.generateKey(algo,true,['sign','verify'])
+const encode=x=>new TextEncoder().encode(x)
+const b64=x=>Buffer.from(x).toString('base64')
+Object.assign(env,{WX_ENABLED:'1',WX_ORIGIN:origin,WX_APPID:'wxDemo',WX_MCHID:'demo',WX_PRIVATE_KEY:b64(await crypto.subtle.exportKey('pkcs8',pair.privateKey)),WX_SERIAL:'test',WX_PUBLIC_KEY_ID:'test-key',WX_PUBLIC_KEY:b64(await crypto.subtle.exportKey('spki',pair.publicKey)),WX_API_V3_KEY:crypto.randomUUID().replaceAll('-','')})
+async function headers(body){
+ const ts=Math.floor(Date.now()/1000),nonce=crypto.randomUUID()
+ return {'Wechatpay-Serial':'test-key','Wechatpay-Nonce':nonce,'Wechatpay-Timestamp':String(ts),'Wechatpay-Signature':b64(await crypto.subtle.sign(algo,pair.privateKey,encode([ts,nonce,body,''].join('\n'))))}
+}
+globalThis.fetch=async (url,opts)=>{
+ assert.equal(url,'https://api.mch.weixin.qq.com/v3/pay/transactions/native')
+ assert.equal(JSON.parse(opts.body).amount.total,1290)
+ const body=JSON.stringify({code_url:'weixin://wxpay/bizpayurl?pr=demo'})
+ return new Response(body,{headers:await headers(body)})
+}
+const order=await api('wx/create',{amount:1})
+assert.equal((await api('wx/create')).id,order.id)
+globalThis.fetch=network
+async function notify(total,tamper=false){
+ const value={appid:'wxDemo',mchid:'demo',out_trade_no:order.id,transaction_id:'mock',trade_state:'SUCCESS',trade_type:'NATIVE',amount:{total,currency:'CNY'}}
+ const key=await crypto.subtle.importKey('raw',encode(env.WX_API_V3_KEY),'AES-GCM',false,['encrypt'])
+ const nonce=crypto.randomUUID().slice(0,12)
+ const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:encode(nonce)},key,encode(JSON.stringify(value)))
+ const body=JSON.stringify({event_type:'TRANSACTION.SUCCESS',resource:{nonce,algorithm:'AEAD_AES_256_GCM',original_type:'transaction',ciphertext:b64(cipher)}})
+ return (await worker.fetch(new Request(origin+'/api/wx/notify',{method:'POST',body:tamper?body+' ':body,headers:await headers(body)}),env)).status
+}
+assert.equal(await notify(1),400)
+assert.equal(await notify(1290,true),400)
+assert.equal((await api('me')).until,1)
+assert.equal(await notify(1290),204)
+const paidUntil=(await api('me')).until
+assert(paidUntil>Date.now()+29*86400000)
+assert.equal(await notify(1290),204)
+assert.equal((await api('me')).until,paidUntil)
+assert((await api('wx/status',{id:order.id})).paid)
+console.log('PASS mock email and WeChat Pay, server amount, signature, duplicate handling')
 db.close()
 console.log('PASS cloud registration, session, expiry, 12 questions, review')

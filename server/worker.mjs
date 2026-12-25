@@ -1,3 +1,4 @@
+import {notify,payment,configured} from './wechat.mjs'
 import {emailAuth} from './email.mjs'
 import {manage} from './admin.mjs'
 import base from './questions.mjs'
@@ -31,6 +32,8 @@ async function api(req,db,url,env){
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
    sql('CREATE TABLE IF NOT EXISTS identities(uid TEXT PRIMARY KEY, name TEXT UNIQUE)'),
+   sql('CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,name TEXT NOT NULL,total INTEGER,expiry INTEGER,code TEXT,paid INTEGER,tx TEXT UNIQUE)'),
+   sql('CREATE INDEX IF NOT EXISTS owner_expiry ON orders(name,expiry)'),
    sql('CREATE TABLE IF NOT EXISTS actions(name TEXT,action TEXT,stamp INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY, n INTEGER, expires INTEGER)')
   ])
@@ -62,12 +65,13 @@ async function api(req,db,url,env){
  const sid=raw?await hash(raw):null
  const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
  if(path.startsWith('/api/email/'))return emailAuth({env,req,path,b,user,sql,db,hash,random,cookie,now,reply,error})
- if(path==='/api/me')return reply({...user,...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
+ if(path==='/api/me')return reply({...user,...(configured(env,url.origin)?{wx:true}:{}),...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
  if(path==='/api/logout'){
   if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
   return reply({},200,cookie(''))
  }
  if(!user)return error(401,'请先登录')
+ if(path.startsWith('/api/wx/'))return payment({env,user,path,sql,reply,error,b,now,url})
  if(user.until<=now)return error(403,'此功能需要有效会员')
  const {name}=user
  const extra=(await sql('SELECT content FROM cases ORDER BY rowid').all()).results.map(r=>JSON.parse(r.content))
@@ -100,6 +104,7 @@ async function api(req,db,url,env){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url)
+ if(url.pathname==='/api/wx/notify')return notify(req,env)
  if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(req)
  try{return await api(req,env.DB,url,env)}catch{return error(503,'账户服务暂不可用，请稍后再试')}
 }}

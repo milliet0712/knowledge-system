@@ -1,5 +1,5 @@
 // 离线缓存。改动代码后把 VERSION 加一，手机上刷新即可拿到新版本。
-const VERSION = 'study-v6';
+const VERSION = 'study-v7';
 const CACHE = `lingua-knowledge-${VERSION}`;
 const ASSETS = ['./move.js','./js/member.js','./js/source-map.js','./js/topics.js','./js/references.js','./js/study.js','./js/learn-core.js','./css/study.css',
   './',

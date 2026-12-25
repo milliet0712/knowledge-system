@@ -36,7 +36,21 @@ function open(){
  box.showModal()
  call('me',{},home)
 }
-let mail=false
+async function checkout(){
+ if(!confirm('确认生成微信支付二维码？支付 ¥12.90 后增加 30 天会员，不自动续费。'))return
+ const {default:qr}=await import('/js/qr.js')
+ call('wx/create',{},order=>{
+  const image=qr(0,'M');image.addData(order.code);image.make()
+  const status=p('扫码后请点击下方按钮查询，付款后请勿重复支付。')
+  panel.replaceChildren(heading('微信扫码 · ¥12.90'),p('知语会员 30 天 · 不自动续费'),
+   h('img',{alt:'微信支付二维码',src:image.createDataURL(6),style:'max-width:100%'}),p('有效至 '+date(order.expiry)),p('订单号 '+order.id),status,
+   button('查询支付结果',()=>call('wx/status',{id:order.id},r=>{
+    if(r.paid){setTimeout(()=>call('me',{},home),0);return}
+    status.textContent=r.expiry<Date.now()?'二维码已过期。如已付款请勿重复支付，请凭订单号联系站长。':'暂未收到付款确认，请稍后再查。'
+   }),true),button('返回账户',()=>call('me',{},home)))
+ })
+}
+let mail=false,wx=false
 function emailForm(mode,owner){
  notice.textContent=''
  const reg=mode==='register',reset=mode==='reset',bind=mode==='bind'
@@ -60,8 +74,9 @@ function emailForm(mode,owner){
 }
 function home(user){
  if(user.emailEnabled)mail=true
+ if(user.wx)wx=true
  label.textContent=user.name?'账户':'登录'
- const perks=p('百科、参考文献和专题自测免费。会员可用进阶情境题和个性化复习，暂定 ¥12.90 / 月。')
+ const perks=p('百科、参考文献和专题自测免费。会员可用进阶情境题和个性化复习，¥12.90 / 30 天。')
  const local=p('会员练习随账户保存。普通笔记、收藏与基础复习仅保存在当前浏览器，共用设备时请留意。')
  if(!user.name){
   function form(reg){
@@ -77,8 +92,8 @@ function home(user){
  }
  const paid=user.until>Date.now()
  panel.replaceChildren(heading(user.name),p(paid?'会员有效至 '+date(user.until):user.until?'会员已到期':'免费账户'),perks,
- ...(paid?[button('进阶练习',()=>next(false),true),button('个性化复习',()=>next(true))]:[p('暂未开放在线支付。测试期间由管理员为账户开通会员。')]),
- mail&&!user.bound&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
+ ...(paid?[button('进阶练习',()=>next(false),true),button('个性化复习',()=>next(true))]:wx?[]:[p('暂未开放在线支付。测试期间由管理员为账户开通会员。')]),
+ wx?button(paid?'微信续期 30 天':'微信开通 30 天',checkout,true):null,mail&&!user.bound&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
 }
 function next(review){
  const back=button('返回账户',()=>call('me',{},home))

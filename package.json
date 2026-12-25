@@ -9,5 +9,8 @@
     "check": "node tools/check.mjs",
     "test": "node tools/searchtest.mjs && node tools/uitest.mjs",
     "icons": "python tools/make_icons.py"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4"
   }
 }
