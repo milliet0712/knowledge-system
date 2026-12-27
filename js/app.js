@@ -159,3 +159,7 @@ function boot() {
 }
 
 boot();
+
+window.addEventListener('study-access',()=>{
+ if(store.ready&&parseHash().path==='/compare')route()
+})

@@ -1,3 +1,5 @@
+import {meter,promptFor,isMember,consume} from './access.js'
+import {studyDate as today} from './limits.js'
 import {h,toast} from './ui.js'
 import {store,getEntry,relationsOf} from './store.js'
 import {entryRow,href,resolveByName as find} from './common.js'
@@ -14,7 +16,7 @@ const key='lingua-study-1'
 let data={cards:{},notes:{},errors:[],days:{},material:[]}
 try{Object.assign(data,JSON.parse(localStorage.getItem(key)))}catch{}
 function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{toast('存储不可用，请导出学习记录','err')}}
-const today=()=>new Date().toLocaleDateString('sv-SE')
+
 const due=()=>store.entries.filter(e=>data.cards[e.id]?.due<=Date.now()).sort((a,b)=>data.cards[a.id].due-data.cards[b.id].due)
 const byNames=names=>names.map(find).filter(Boolean)
 const trio=['输入假说','输出假说','互动假说']
@@ -94,7 +96,7 @@ export function dashboard(root){
  heading('学习工作台',link('我的收藏','#/fav','txtLink')),
  div('tri',...[
  ['▤','今日复习',tasks?tasks+' 张到期 · 今日已练 '+(data.days[today()]||0)+' 次':data.days[today()]?'今日已练 '+data.days[today()]+' 次':'选一个专题，开始记忆','#/study'],
- ['◫','理论对比','从不同角度并排读懂理论',compareURL(byNames(trio))],
+ ['◫','理论对比','从不同角度并排读懂理论','#/compare'],
  ['✓','快速自测','用 5 道题检查掌握情况','#/quiz']
  ].map(([i,a,b,url],n)=>h('a',{class:'work c'+n,href:url},div('glyph',i),div('',h('strong',{},a),sub(b))))),
  heading('专题研读',link('全部 '+topics.length+' 个专题','#/topics','txtLink')),
@@ -126,17 +128,35 @@ export function detailTools(root,e){
  link('加入对比',compareURL([e])),btn('保存图片',()=>picture([e])),btn('复制链接',share),btn('打印 / PDF',()=>window.print())),
  h('details',{},h('summary',{},note.value?'查看我的笔记':'写笔记'),note,btn('保存笔记',()=>{data.notes[e.id]=note.value.trim();save();toast('笔记已更新')}))))
 }
-export function compare(root,params){
- const es=params.has('ids')?[...new Set(params.get('ids').split(','))].map(getEntry).filter(Boolean).slice(0,5):byNames(trio)
+export function compare(root,params,verified=false){
+ const es=params.has('ids')?[...new Set(params.get('ids').split(','))].map(getEntry).filter(Boolean).slice(0,5):byNames(trio).slice(0,2)
  function change(list){location.hash=compareURL(list)}
  const box=div('suggest'),input=h('input',{class:'input',type:'search','aria-label':'添加对比条目',placeholder:'输入中文、英文或缩写，选择要对比的条目'})
  input.oninput=()=>{
   const results=searchEntries(store.entries,input.value).filter(e=>!es.includes(e)).slice(0,8)
   box.replaceChildren(...(input.value.trim()?results.length?results.map(e=>btn(e.name+' · '+e.type,()=>change([...es,e]))):[sub('没有匹配的其他条目')]:[]))
  }
- root.append(title('知识对比'),sub('任选 2–5 个条目，按同一维度阅读。缺少的信息以横线标注。'),
+ root.append(title('知识对比'),sub(isMember()?'会员可同时对比 2–5 条。':'免费同时对比 2 条，会员可对比 3–5 条。'),
  div('card controls',row(...es.map(e=>btn(e.name+'  ×',()=>change(es.filter(x=>x!==e))))),es.length<5?input:null,box,
  row(...[trio,['语义学','语用学'],['结构主义','功能主义']].map(a=>link(a.join(' / '),compareURL(byNames(a)),'txtLink')))))
+ if(es.length>2&&isMember()&&!verified){
+  const busy=sub('正在核对会员状态…')
+  root.append(busy)
+  consume('compare').then(result=>{
+   if(!busy.isConnected)return
+   if(result==='error'){
+    busy.replaceWith(promptFor('compare',true),link('免费对比前两条',compareURL(es.slice(0,2))))
+    return
+   }
+   root.replaceChildren()
+   compare(root,params,true)
+  })
+  return
+ }
+ if(es.length>2&&!isMember()){
+  root.append(promptFor('compare'),link('免费对比前两条',compareURL(es.slice(0,2))))
+  return
+ }
  if(es.length<2)return
  const columns=[['类别',e=>e.type],['英文与别名',e=>e.aliases.join(' · ')],['时期',e=>e.period],['核心解释',e=>clean(e.summary)],
  ['关联学者',e=>related(e).filter(x=>x.other.type==='学者').map(x=>x.other.name).join('、')],
@@ -158,11 +178,11 @@ export function review(root,params){
  if(i!==null&&/^\d+$/.test(i)&&topics[i]){
   const {name,question,terms,task,group}=topics[i], es=byNames(terms)
   root.append(link('全部专题','#/topics','txtLink'),div('card',div('eyebrow',group),title(name),h('h2',{},question),sub(task),
-   row(link('对比前三项',compareURL(es.slice(0,3))),link('专题自测','#/quiz?topic='+i,'go'),link('复习中心','#/study'))),
+   row(link('对比前两项',compareURL(es.slice(0,2))),link('对比前三项',compareURL(es.slice(0,3))),link('专题自测','#/quiz?topic='+i,'go'),link('复习中心','#/study'))),
    heading('研读顺序',div('subtle','已练 '+es.filter(e=>data.cards[e.id]?.count).length+' / '+es.length)))
   collection(root,es);return
  }
- root.append(title('复习中心'),sub('根据回忆难度调整下次复习时间。学习记录和笔记保存在当前浏览器。'),
+ root.append(title('复习中心'),meter('review'),sub('根据回忆难度调整下次复习时间。学习记录和笔记保存在当前浏览器。'),
  div('card',heading('待复习 '+pending.length+' 张',div('subtle','今日已练 '+(data.days[today()]||0)+' 次')),
  row(pending.length?btn('开始复习',()=>train(root,pending.slice(0,30)),'go'):null,planned.length?btn('加练 10 张',()=>train(root,shuffle(planned).slice(0,10))):null,link('随堂自测','#/quiz'),link('从教材选卡','#/books'))),
  heading('选择专题'),row(link('浏览全部专题','#/topics'),btn('使用收藏',()=>{const es=store.entries.filter(x=>isFav(x.id));if(!es.length)return toast('先在百科中收藏条目');stash(es);refresh()})),
@@ -181,8 +201,18 @@ function train(root,es){
   window.scrollTo(0,0)
   if(index===es.length){root.replaceChildren(title('完成 '+index+' 张复习卡'),sub('下次复习时间已按你的反馈更新。'),btn('返回复习中心',()=>backReview(root),'go'));return}
   const e=es[index],card=div('flash',div('eyebrow',e.type+'   /   '+(index+1)+' of '+es.length),title(english(e)||e.name),sub('回忆这个术语的含义，试着给出一个例子。'))
-  root.replaceChildren(heading('主动回忆',btn('结束练习',()=>backReview(root))),h('progress',{max:es.length,value:index}),card)
-  const show=btn('显示答案',()=>{
+  root.replaceChildren(heading('主动回忆',btn('结束练习',()=>backReview(root))),meter('review'),h('progress',{max:es.length,value:index}),card)
+  const show=btn('显示答案',async()=>{
+   if(show.disabled)return
+   show.disabled=true
+   const result=await consume('review')
+   if(!card.isConnected)return
+   card.querySelector('section')?.remove()
+   if(result!=='ok'){
+    show.disabled=false
+    card.append(promptFor('review',result==='error'))
+    return
+   }
    show.remove()
    card.append(h('h2',{},e.name),h('p',{},clean(e.summary)),sub(field(e,'例')||field(e,'核心主张')||''),row(...related(e).slice(0,3).map(x=>btn('＋ '+x.other.name,()=>stash([x.other]),'keyword'))),sub('这次回忆有多难？'),
    row(...['忘记 · 10 分钟','困难','记住了','很熟悉'].map((text,g)=>{
@@ -204,7 +234,7 @@ function shuffle(es){
 }
 export function quiz(root,params=new URLSearchParams()){
  const errors=data.errors.map(getEntry).filter(Boolean)
- root.append(title('随堂自测'),sub('根据释义选择条目，每轮最多 5 题。答错的条目会进入错题本和复习计划。'),
+ root.append(title('随堂自测'),meter('quiz'),sub('每轮最多 5 题，首次答题计 1 轮。答错的条目会进入错题本和复习计划。'),
  row(...['理论','概念','学者','方法'].map(t=>btn(t+'自测',()=>start(store.entries.filter(e=>e.type===t)),'go'))),
  heading('错题本 · '+errors.length,errors.length?btn('重练错题',()=>start(errors)):null),...errors.map(e=>entryRow(e)))
  if(!errors.length)root.append(sub('还没有错题。'))
@@ -218,8 +248,22 @@ export function quiz(root,params=new URLSearchParams()){
    if(!e){root.replaceChildren(title('答对 '+score+' / '+qs.length+' 题'),topics[index]?.terms?link('返回专题','#/study?topic='+index):'',btn('查看错题本',()=>{root.replaceChildren();quiz(root)},'go'),link('复习中心','#/study'));return}
    const choices=shuffle([e,...shuffle(store.entries.filter(x=>x.type===e.type&&x.name!==e.name)).slice(0,3)])
    const card=div('flash',div('eyebrow',e.type+'   /   '+(i+1)+' of '+qs.length),h('h2',{},clean(e.summary).replaceAll(e.name,'____')))
-   root.replaceChildren(title('根据释义选择正确条目'),card)
-   for(const x of choices)card.append(btn(x.name,()=>{
+   root.replaceChildren(title('根据释义选择正确条目'),meter('quiz'),card)
+   for(const x of choices)card.append(btn(x.name,async()=>{
+    if(card.dataset.busy)return
+    card.dataset.busy='1'
+    if(i===0){
+     for(const b of card.querySelectorAll('.answer'))b.disabled=true
+     const result=await consume('quiz')
+     if(!card.isConnected)return
+     card.querySelector('section')?.remove()
+     if(result!=='ok'){
+      delete card.dataset.busy
+      for(const b of card.querySelectorAll('.answer'))b.disabled=false
+      card.append(promptFor('quiz',result==='error'))
+      return
+     }
+    }
     for(const b of card.querySelectorAll('button')){b.disabled=true;if(b.textContent===e.name)b.classList.add('correct');else if(b.textContent===x.name)b.classList.add('incorrect')}
     data.errors=data.errors.filter(id=>id!==e.id)
     if(e===x)score++

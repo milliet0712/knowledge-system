@@ -1,5 +1,7 @@
+import {configureAccess,updateAccess} from './access.js'
 import {h} from './ui.js'
 const label=h('button',{class:'icon-btn',onclick:open},'登录')
+label.dataset.memberEntry='yes'
 document.querySelector('.top-actions').prepend(label)
 const panel=h('div'),notice=h('p',{role:'alert'})
 const render=(...nodes)=>panel.replaceChildren(...nodes.filter(n=>n!=null))
@@ -19,6 +21,35 @@ function remember(value){
  try{if(value)sessionStorage.setItem('study-panel',value);else sessionStorage.removeItem('study-panel')}catch{}
  tell('account',{signed:!!value})
 }
+async function quota(kind){
+ const headers={'Content-Type':'application/json'}
+ if(embedded){
+  if(!token)return null
+  headers['X-Study-Panel']='1'
+  headers.Authorization='Bearer '+token
+ }
+ const r=await fetch('/api/allowance',{method:'POST',credentials:embedded?'omit':'same-origin',headers,body:JSON.stringify({kind})})
+ if(r.status===401)return null
+ if(!r.ok)throw Error('会员服务未连接')
+ return r.json()
+}
+function publish(value){
+ if(embedded)tell('access',{value})
+ else updateAccess(value)
+}
+let sequence=0
+async function syncAccess(user){
+ const id=++sequence
+ if(user&&!user.name){publish(null);return}
+ if(user)publish({until:user.until})
+ try{
+  const value=await quota('status')
+  if(sequence!==id)return
+  if(!value&&embedded)remember('')
+  publish(value)
+ }catch{}
+}
+if(!embedded&&cloud)configureAccess(quota)
 function registered(user){
  if(!user.key)return home(user)
  label.textContent='账户'
@@ -48,8 +79,9 @@ async function call(path,body,done){
    if(data.sessionToken)remember(data.sessionToken)
    if(r.status===401||path==='logout'||(r.ok&&path==='me'&&!data.name))remember('')
   }
-  if(!r.ok){if(r.status===401)home({});notice.textContent=data.error;return}
+  if(!r.ok){if(r.status===401){publish(null);home({})};notice.textContent=data.error;return}
   notice.textContent=''
+  if(cloud&&['login','register','me','logout','redeem','email/login'].includes(path))syncAccess(data)
   done(data)
  }catch{notice.textContent='连接失败，请检查网络后重试。';if(embedded&&!panel.childElementCount)render(button('重试',open,true))}
  finally{active=false}
@@ -113,7 +145,7 @@ function home(user){
  if(!embedded&&user.emailEnabled)mail=true
  if(!embedded&&user.wx)wx=true
  label.textContent=user.name?'账户':'登录'
- const perks=embedded?p('免费试用期间，向站长提供用户名即可申请开通进阶练习和个性化复习。请勿发送登录码。'):p('百科、参考文献和专题自测免费。会员可用进阶情境题和个性化复习，试运营价 ¥9.90 / 月（30 天），不自动续费。')
+ const perks=p('免费对比 2 条，每天复习 20 张、自测 5 轮。会员可同时对比 3–5 条，复习与自测不限次数。'+(embedded?'向站长提供用户名即可申请开通，请勿发送登录码。':'试运营价 ¥9.90 / 月（30 天），不自动续费。'))
  const local=p('会员练习随账户保存。普通笔记、收藏与基础复习仅保存在当前浏览器，共用设备时请留意。')
  if(!user.name){
   function form(reg){
@@ -150,11 +182,16 @@ if(embedded){
  window.addEventListener('message',e=>{
   if(e.origin!==host||e.source!==window.parent)return
   if(e.data?.type==='open')open()
+  if(e.data?.type==='quota'&&['review','quiz','compare'].includes(e.data.kind)){
+   const id=e.data.id
+   quota(e.data.kind).then(value=>tell('quota-result',{id,value})).catch(()=>tell('quota-result',{id,failed:true}))
+  }
   if(e.data?.type==='dismiss')box.close()
   if(e.data?.type==='visit')fetch('/api/me',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json','X-Study-Panel':'1'},body:JSON.stringify({visit:true,first:e.data.first===true})}).then(r=>{if(r.ok)tell('counted')}).catch(()=>{})
  })
  tell('ready')
  tell('account',{signed:!!token})
+ if(token)syncAccess()
 }else{
 
 // Only send counts, never the local marker or an identifier.

@@ -1,3 +1,4 @@
+import {quotaTable,allowance} from './allowance.mjs'
 import {portal} from './portal.mjs'
 import {tables,metric,redeem} from './growth.mjs'
 import {notify,payment,configured} from './wechat.mjs'
@@ -30,7 +31,7 @@ async function api(req,db,url,env){
  const sql=(s,...args)=>args.length?db.prepare(s).bind(...args):db.prepare(s)
  if(!ready){
   await db.batch([
-   ...tables(sql),
+   ...tables(sql),quotaTable(sql),
    sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
@@ -78,6 +79,10 @@ async function api(req,db,url,env){
   return embedded?reply({}):reply({},200,cookie(''))
  }
  if(!user)return error(401,'请先登录')
+ if(path==='/api/allowance'){
+  if(!['status','review','quiz','compare'].includes(b.kind))return error(400,'未知练习类型')
+  return reply(await allowance(sql,user,now,b.kind))
+ }
  if(path==='/api/redeem')return redeem({sql,user,b,hash,now,db,reply,error})
  if(path.startsWith('/api/wx/'))return payment({env,user,path,sql,reply,error,b,now,url})
  if(user.until<=now)return error(403,'此功能需要有效会员')

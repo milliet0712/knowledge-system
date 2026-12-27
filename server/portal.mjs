@@ -6,7 +6,7 @@ export function portal(){
 <link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/study.css">
 <style>.top-actions{display:none}body{background:white}.membership{width:100%;max-width:100%;height:100%;max-height:100%;margin:0;border-radius:0;padding:18px}.membership::backdrop{background:white}</style>
 <body data-cloud="free" data-portal="yes"><div class="top-actions" hidden></div>
-<script type="module" src="/js/member.js?v=10"></script></body></html>`,{headers:{
+<script type="module" src="/js/member.js?v=11"></script></body></html>`,{headers:{
   'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
   'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors https://milliet0712.github.io; base-uri 'none'; form-action 'none'",
   'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'

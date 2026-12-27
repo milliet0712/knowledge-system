@@ -174,11 +174,28 @@ assert(!(await panel('me')).name)
 const account=await panel('register',{name:'panelstudent'})
 panelToken=account.sessionToken
 assert(panelToken)
+const grantTest=async kind=>panel('allowance',{kind})
+assert.equal((await grantTest('compare')).allowed,false)
+for(const [kind,max] of [['review',20],['quiz',5]]){
+ for(let i=1;i<=max;i++){
+  const r=await grantTest(kind)
+  assert.equal(r[kind],i)
+  assert.equal(r.allowed,true)
+ }
+ assert.equal((await grantTest(kind)).allowed,false)
+}
+await panel('allowance',{kind:'bogus'},400)
+const {allowance}=await import('../server/allowance.mjs')
+const clock=(time)=>allowance((q,...args)=>DB.prepare(q).bind(...args),{name:'clock',until:0},Date.parse(time),'review')
+assert.equal((await clock('2026-12-27T15:59:59Z')).review,1)
+assert.equal((await clock('2026-12-27T16:00:00Z')).review,1)
+assert.equal((await clock('2026-12-27T16:01:00Z')).review,2)
 await panel('next',{},403)
 admin=env.ADMIN_KEY
 await api('admin/change',{name:account.name,until:0,action:'grant'})
 assert((await panel('me')).until>Date.now())
 assert((await panel('next')).ticket)
+for(const kind of ['review','quiz','compare'])assert.equal((await grantTest(kind)).allowed,true)
 await panel('logout')
 await panel('next',{},401)
 panelToken=(await panel('login',{name:account.name,password:account.key})).sessionToken
