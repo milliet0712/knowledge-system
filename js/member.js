@@ -90,7 +90,7 @@ function open(){
  if(active)return
  render()
  box.showModal()
- call('me',{},home)
+ call('me',{catalog:true},home)
 }
 async function checkout(){
  if(!confirm('确认生成微信支付二维码？支付 ¥9.90 后增加 30 天会员，不自动续费。'))return
@@ -101,9 +101,9 @@ async function checkout(){
   render(heading('微信扫码 · ¥9.90'),p('知语会员 30 天 · 不自动续费'),
    h('img',{alt:'微信支付二维码',src:image.createDataURL(6),style:'max-width:100%'}),p('有效至 '+date(order.expiry)),p('订单号 '+order.id),status,
    button('查询支付结果',()=>call('wx/status',{id:order.id},r=>{
-    if(r.paid){setTimeout(()=>call('me',{},home),0);return}
+    if(r.paid){setTimeout(()=>call('me',{catalog:true},home),0);return}
     status.textContent=r.expiry<Date.now()?'二维码已过期。如已付款请勿重复支付，请凭订单号联系站长。':'暂未收到付款确认，请稍后再查。'
-   }),true),button('返回账户',()=>call('me',{},home)))
+   }),true),button('返回账户',()=>call('me',{catalog:true},home)))
  })
 }
 let mail=false,wx=false
@@ -145,7 +145,7 @@ function home(user){
  if(!embedded&&user.emailEnabled)mail=true
  if(!embedded&&user.wx)wx=true
  label.textContent=user.name?'账户':'登录'
- const perks=p('免费对比 2 条，每天复习 20 张、自测 5 轮。会员可同时对比 3–5 条，复习与自测不限次数。'+(embedded?'向站长提供用户名即可申请开通，请勿发送登录码。':'试运营价 ¥9.90 / 月（30 天），不自动续费。'))
+ const perks=p((user.catalog?'专业题库 '+user.catalog.total+' 道，含考研专项 '+user.catalog.exam+' 道。':'')+'免费对比 2 条，每天复习 20 张、自测 5 轮。会员可同时对比 3–5 条，复习与自测不限次数。'+(embedded?'向站长提供用户名即可申请开通，请勿发送登录码。':'试运营价 ¥9.90 / 月（30 天），不自动续费。'))
  const local=p('会员练习随账户保存。普通笔记、收藏与基础复习仅保存在当前浏览器，共用设备时请留意。')
  if(!user.name){
   function form(reg){
@@ -161,19 +161,35 @@ function home(user){
  }
  const paid=user.until>Date.now()
  render(heading(user.name),p(paid?'会员有效至 '+date(user.until):user.until?'会员已到期':'免费账户'),perks,
- ...(paid?[button('进阶练习',()=>next(false),true),button('个性化复习',()=>next(true))]:wx?[]:[p(embedded?'开通后重新打开账户即可查看。':'暂未开放在线支付。可向站长领取体验码。')]),
+ ...(paid?[button('进阶练习',()=>next(false),true),cloud?button('考研真题专项',papers):null,button('个性化复习',()=>next(true))]:wx?[]:[p(embedded?'开通后重新打开账户即可查看。':'暂未开放在线支付。可向站长领取体验码。')]),
  cloud?button('兑换会员码',()=>redeemForm(user),!paid):null,wx?button(paid?'微信续期 30 天':'微信开通 30 天',checkout,true):null,mail&&!user.bound&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
 }
-function next(review){
- const back=button('返回账户',()=>call('me',{},home))
- call('next',{review},q=>{
-  render(heading(review?'个性化复习':'进阶练习'))
+function questionSource(source){
+ const s=source||{kind:'知语原创 · 情境题'}
+ const label=s.year?[s.school,s.year+' 年',s.subject,'第 '+s.number+' 题'].join(' · '):[s.type,s.mode,s.field].filter(Boolean).join(' · ')
+ return h('aside',{style:'border-left:3px solid #3871d3;padding:8px 12px;background:#f1f6ff;color:#234576;font-size:14px;margin:12px 0;line-height:1.6'},
+  h('strong',{},'题目来源 · '+s.kind),label?h('div',{},label):null,
+  s.url?h('a',{target:'_blank',rel:'noopener noreferrer',href:s.url},'查看学校原卷 ↗'):null,
+  s.year?h('div',{},'解析由知语编写，非官方答案。'):null,
+  s.year===2024?h('small',{},'若原卷受限，请在暨南大学研招网查找 2024 年 808 B 卷。'):null)
+}
+function papers(){
+ render(heading('考研真题专项'),p('40 道练习，含 12 道原题节选和 28 道改编。原卷中的主观题配有自编选项。'),
+  button('全部年份混练',()=>next(false,'all'),true),
+  ...[[2019,8],[2020,7],[2021,7],[2024,18]].map(([year,n])=>button(year+' · '+(year===2024?'暨南大学 808':'中国海洋大学 964')+' · '+n+' 题',()=>next(false,year))),
+  button('返回账户',()=>call('me',{catalog:true},home)))
+}
+function next(review,exam){
+ const back=button('返回账户',()=>call('me',{catalog:true},home))
+ call('next',{review,exam},q=>{
+  render(heading(review?'个性化复习':exam?'考研真题专项':'进阶练习'))
   if(!q.ticket){panel.append(p(q.next?'已完成到期复习。下一次在 '+date(q.next):'先完成一道进阶练习，生成你的复习计划。'),button('进阶练习',()=>next(false),true),back);return}
-  panel.append(p('已练 '+q.studied+' / '+q.total+' · 待复习 '+q.due),h('h3',{},q.prompt))
+  panel.append(p('已练 '+q.studied+' / '+q.total+(exam?'':' · 待复习 '+q.due)),questionSource(q.source),h('h3',{style:'white-space:pre-line'},q.prompt))
   for(const choice of q.options)panel.append(button(choice,()=>call('answer',{ticket:q.ticket,choice},a=>{
-   render(heading(a.correct?'回答正确':'再想一想'),p('你的选择 · '+choice),p('正确答案 · '+a.answer),p(a.reason),
-    h('a',{href:'#/e/'+a.id,onclick:e=>{if(embedded){e.preventDefault();tell('term',{id:a.id})}box.close()}},'查阅「'+a.term+'」及文献'),p('下次复习 · '+date(a.due)),button('继续',()=>next(review),true),back)
+   render(heading(a.correct?'回答正确':'再想一想'),questionSource(a.source||q.source),p('你的选择 · '+choice),p('正确答案 · '+a.answer),p(a.reason),
+    h('a',{href:'#/e/'+a.id,onclick:e=>{if(embedded){e.preventDefault();tell('term',{id:a.id})}box.close()}},'查阅「'+a.term+'」及文献'),p('下次复习 · '+date(a.due)),button('继续',()=>next(review,exam),true),exam?button('选择年份',papers):null,back)
   })))
+  if(exam)panel.append(button('选择年份',papers))
   panel.append(back)
  })
 }

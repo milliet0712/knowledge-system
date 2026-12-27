@@ -1,7 +1,8 @@
+import './create-bank.mjs'
 // Local D1 interface backed by ephemeral SQLite. No network or real credentials.
 import {DatabaseSync} from 'node:sqlite'
 import assert from 'node:assert/strict'
-import worker from '../server/worker.mjs'
+const {default:worker}=await import('../server/worker.mjs')
 import {SEED} from '../js/seed.js'
 const db=new DatabaseSync(':memory:')
 const DB={
@@ -23,6 +24,7 @@ async function api(path,data={},status=200,from=origin){
  if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
  return r.json()
 }
+assert.deepEqual((await api('me',{catalog:true})).catalog,{total:500,imported:0,exam:40})
 const name='learner'
 await api('register',{name},403,'https://invalid.test')
 const {key}=await api('register',{name})
@@ -83,18 +85,32 @@ await api('admin/change',{name,until:full.until,action:'revoke'})
 console.log('PASS redemption, expiry, revocation, replay protection and daily totals')
 await api('admin/change',{name,until:0,action:'grant'})
 admin=''
-for(let i=0;i<12;i++){
+for(let i=0;i<500;i++){
  const q=await api('next')
  assert.equal(q.studied,i)
+ assert.equal(q.total,500)
+ assert(q.source.kind)
+ assert.equal(q.answer,undefined)
+ assert.equal(new Set(q.options).size,3)
  const answer={choice:q.options[0],ticket:q.ticket}
  const a=await api('answer',answer)
+ assert.deepEqual(a.source,q.source)
  assert.equal(SEED.entries.find(e=>e.id===a.id).name,a.term)
  assert(a.due>Date.now())
  await api('answer',answer,409)
 }
 assert((await api('next',{review:true})).next>Date.now())
 db.exec('UPDATE reviews SET due=0')
-assert.equal((await api('next',{review:true})).due,12)
+assert.equal((await api('next',{review:true})).due,500)
+for(const [exam,total] of [[2019,8],[2020,7],[2021,7],[2024,18],['all',40]]){
+ const q=await api('next',{exam})
+ assert.equal(q.total,total)
+ if(exam!=='all')assert.equal(q.source.year,exam)
+ assert(q.source.number&&q.source.url.startsWith('https://yz.'))
+ const result=await api('answer',{ticket:q.ticket,choice:q.options[1]})
+ assert.deepEqual(result.source,q.source)
+}
+await api('next',{exam:2023},400)
 const rows=[['输入假说','测试题','A','B','C','说明','th-input-hypothesis']]
 await api('admin/import',{rows},401)
 admin=env.ADMIN_KEY
@@ -102,7 +118,7 @@ assert.equal((await api('admin/import',{rows})).added,1)
 assert.equal((await api('admin/import',{rows})).added,0)
 admin=''
 const privateQ=await api('next')
-assert.equal(privateQ.total,13)
+assert.equal(privateQ.total,501)
 assert.equal(privateQ.answer,undefined)
 assert.equal((await api('answer',{ticket:privateQ.ticket,choice:'A'})).id,'th-input-hypothesis')
 db.exec('UPDATE learners SET until=1')
@@ -202,4 +218,13 @@ panelToken=(await panel('login',{name:account.name,password:account.key})).sessi
 assert((await panel('me')).until>Date.now())
 console.log('PASS isolated panel registration, manual grant, practice, logout, login')
 db.close()
-console.log('PASS cloud registration, session, expiry, 12 questions, review')
+console.log('PASS cloud registration, session, expiry, 500 questions, review')
+const {bank}=await import('../server/bank.mjs')
+const upload=Array.from({length:30},(_,i)=>['语音学','原有题 '+i,'甲','乙','丙','练习','br-phonetics'])
+const existing=bank(upload,30)
+assert.equal(existing.size,500)
+for(let i=0;i<30;i++)assert.equal(existing.get(12+i),upload[i])
+const withNew=bank([...upload,rows[0]],30)
+assert.equal(withNew.size,501)
+for(const [key,row] of existing)assert.equal(withNew.get(key),row)
+console.log('PASS 30 previous uploads, stable IDs and new imports')

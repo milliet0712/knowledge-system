@@ -236,6 +236,7 @@ export function quiz(root,params=new URLSearchParams()){
  const errors=data.errors.map(getEntry).filter(Boolean)
  root.append(title('随堂自测'),meter('quiz'),sub('每轮最多 5 题，首次答题计 1 轮。答错的条目会进入错题本和复习计划。'),
  row(...['理论','概念','学者','方法'].map(t=>btn(t+'自测',()=>start(store.entries.filter(e=>e.type===t)),'go'))),
+ div('card',heading('语言学专业题库'),sub('会员进阶练习 · 含考研原题节选与改编。答题时可查原卷。'),btn('进入会员题库',()=>document.querySelector('[data-member-entry]')?.click())),
  heading('错题本 · '+errors.length,errors.length?btn('重练错题',()=>start(errors)):null),...errors.map(e=>entryRow(e)))
  if(!errors.length)root.append(sub('还没有错题。'))
  const index=params.get('topic')
@@ -247,7 +248,7 @@ export function quiz(root,params=new URLSearchParams()){
    let e=qs[i]
    if(!e){root.replaceChildren(title('答对 '+score+' / '+qs.length+' 题'),topics[index]?.terms?link('返回专题','#/study?topic='+index):'',btn('查看错题本',()=>{root.replaceChildren();quiz(root)},'go'),link('复习中心','#/study'));return}
    const choices=shuffle([e,...shuffle(store.entries.filter(x=>x.type===e.type&&x.name!==e.name)).slice(0,3)])
-   const card=div('flash',div('eyebrow',e.type+'   /   '+(i+1)+' of '+qs.length),h('h2',{},clean(e.summary).replaceAll(e.name,'____')))
+   const card=div('flash',div('eyebrow',e.type+'   /   '+(i+1)+' of '+qs.length),sub('题目来源 · 知语百科 · '+e.type+'条目释义编题'),h('h2',{},clean(e.summary).replaceAll(e.name,'____')))
    root.replaceChildren(title('根据释义选择正确条目'),meter('quiz'),card)
    for(const x of choices)card.append(btn(x.name,async()=>{
     if(card.dataset.busy)return
@@ -269,7 +270,7 @@ export function quiz(root,params=new URLSearchParams()){
     if(e===x)score++
     else {data.errors.push(e.id);data.cards[e.id]={...data.cards[e.id],due:0}}
     save()
-    card.append(h('p',{},e===x?'答对了！':'正确答案是 '+e.name),sub(field(e,'例')||field(e,'核心主张')||e.aliases.join(' · ')),btn(i+1===qs.length?'查看成绩':'下一题',()=>{i++;draw()},'go'))
+    card.append(link('来源条目 · '+e.name+' 与参考文献',href(e.id),'txtLink'),h('p',{},e===x?'答对了！':'正确答案是 '+e.name),sub(field(e,'例')||field(e,'核心主张')||e.aliases.join(' · ')),btn(i+1===qs.length?'查看成绩':'下一题',()=>{i++;draw()},'go'))
    },'answer'))
   }draw()
  }

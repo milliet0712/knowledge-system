@@ -28,7 +28,7 @@ async function load(change){
   const d=await api('members',{filter:$('filter').value,paid:$('paid').checked,offset})
   $('gate').hidden=true
   $('leave').hidden=$('board').hidden=false
-  $('count').textContent='当前共 '+(12+d.extra)+' 题 · 含 '+d.extra+' 道私有题'
+  $('count').textContent='当前共 '+(d.bankSize??500)+' 题 · 含 40 道考研专项题、'+d.extra+' 道私有题'
   renderSummary(d)
   $('people').replaceChildren()
   if(!d.members.length)$('people').append(el('p','暂无匹配用户'))

@@ -5,3 +5,4 @@ Thumbs.db
 .wrangler/
 .dev.vars*
 dist/
+server/.bank.mjs

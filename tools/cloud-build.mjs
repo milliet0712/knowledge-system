@@ -1,3 +1,4 @@
+import './create-bank.mjs'
 import {cpSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 mkdirSync('dist',{recursive:true})
 for(const path of ['admin','move.js','icons','css','entry','js','manifest.webmanifest','sw.js'])

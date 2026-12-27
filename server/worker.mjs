@@ -4,7 +4,7 @@ import {tables,metric,redeem} from './growth.mjs'
 import {notify,payment,configured} from './wechat.mjs'
 import {emailAuth} from './email.mjs'
 import {manage} from './admin.mjs'
-import base from './questions.mjs'
+import {bank,bankSize,selectPool,sourceOf} from './bank.mjs'
 const ids=['th-interaction-hypothesis','th-output-hypothesis','cp-wtc','th-cooperation','th-speech-act','th-conceptual-metaphor','cp-phoneme','cp-inflection','cp-collocation','mt-questionnaire','th-noticing-hypothesis','cp-interlanguage']
 const day=86400000
 const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
@@ -35,6 +35,8 @@ async function api(req,db,url,env){
    sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
+   sql('CREATE TABLE IF NOT EXISTS bank_editions(version INTEGER PRIMARY KEY,original INTEGER)'),
+   sql('INSERT OR IGNORE INTO bank_editions SELECT 1,min(448,count(*)) FROM cases'),
    sql('CREATE TABLE IF NOT EXISTS identities(uid TEXT PRIMARY KEY, name TEXT UNIQUE)'),
    sql('CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,name TEXT NOT NULL,total INTEGER,expiry INTEGER,code TEXT,paid INTEGER,tx TEXT UNIQUE)'),
    sql('CREATE INDEX IF NOT EXISTS owner_expiry ON orders(name,expiry)'),
@@ -73,7 +75,8 @@ async function api(req,db,url,env){
  const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
  if(path.startsWith('/api/email/'))return emailAuth({env,req,path,b,user,sql,db,hash,random,cookie,now,reply,error})
  if(path==='/api/me'&&b.visit===true)await metric(sql,now,'visit',b.first===true).run().catch(()=>{})
- if(path==='/api/me')return reply({...user,...(configured(env,url.origin)?{wx:true}:{}),...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
+ const catalog=path==='/api/me'&&b.catalog===true?await sql('SELECT count(*) AS imported,(SELECT original FROM bank_editions WHERE version=1) AS original FROM cases').first():null
+ if(path==='/api/me')return reply({...user,...(catalog?{catalog:{total:bankSize(catalog.imported,catalog.original),imported:catalog.imported,exam:40}}:{}),...(configured(env,url.origin)?{wx:true}:{}),...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
  if(path==='/api/logout'){
   if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
   return embedded?reply({}):reply({},200,cookie(''))
@@ -88,31 +91,34 @@ async function api(req,db,url,env){
  if(user.until<=now)return error(403,'此功能需要有效会员')
  const {name}=user
  const extra=(await sql('SELECT content FROM cases ORDER BY rowid').all()).results.map(r=>JSON.parse(r.content))
- const questions=base.concat(extra)
+ const questions=bank(extra,(await sql('SELECT original FROM bank_editions WHERE version=1').first()).original)
  if(path==='/api/next'){
   const {results:history}=await sql('SELECT q,level,due FROM reviews WHERE name=? ORDER BY level,due',name).all()
-  const due=history.filter(r=>r.due<=now)
+  const pool=selectPool(questions,b.review,b.exam)
+  if(!pool.length)return error(400,'未找到该年份的题目')
+  const seen=new Set(history.map(r=>r.q))
+  const due=history.filter(r=>questions.has(r.q)&&r.due<=now)
   if(b.review&&!due.length)return reply({next:history.length?Math.min(...history.map(r=>r.due)):null})
-  const unseen=questions.map((_,i)=>i).filter(i=>!history.some(r=>r.q===i))
-  const q=b.review?due[0].q:unseen.length?unseen[Math.floor(Math.random()*unseen.length)]:Math.floor(Math.random()*questions.length)
-  const prompt=questions[q][1],options=questions[q].slice(2,5)
+  const unseen=pool.filter(i=>!seen.has(i))
+  const q=b.review?due[0].q:unseen.length?unseen[Math.floor(Math.random()*unseen.length)]:pool[Math.floor(Math.random()*pool.length)]
+  const prompt=questions.get(q)[1],options=questions.get(q).slice(2,5)
   for(let i=2;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]]}
   const ticket=random()
   await sql('UPDATE learners SET q=?,ticket=?,deadline=? WHERE session=?',q,ticket,now+900000,sid).run()
-  return reply({ticket,prompt,options,due:due.length,studied:history.length,total:questions.length})
+  return reply({ticket,prompt,options,due:due.length,studied:pool.length-unseen.length,total:pool.length,source:sourceOf(q,questions.get(q))})
  }
  if(path==='/api/answer'){
   const t=await sql('UPDATE learners SET ticket=NULL WHERE session=? AND ticket=? AND deadline>? AND until>? RETURNING q',sid,String(b.ticket),now,now).first()
   if(!t)return error(409,'题目已失效，请重新取题')
-  const q=t.q,[term,,answer,,,reason]=questions[q]
-  if(!questions[q].slice(2,5).includes(b.choice))return error(400,'选项无效')
+  const q=t.q,[term,,answer,,,reason]=questions.get(q)
+  if(!questions.get(q).slice(2,5).includes(b.choice))return error(400,'选项无效')
   const correct=b.choice===answer
   const old=await sql('SELECT level FROM reviews WHERE name=? AND q=?',name,q).first()
   const level=correct?Math.min(5,(old?.level||0)+1):0
   const due=now+[600000,day,3*day,7*day,14*day,30*day][level]
   await sql('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?)',name,q,level,due).run()
   await metric(sql,now,'answer',correct).run().catch(()=>{})
-  return reply({correct,term,answer,reason,id:ids[q]||questions[q][6],due})
+  return reply({correct,source:sourceOf(q,questions.get(q)),term,answer,reason,id:ids[q]||questions.get(q)[6],due})
  }
  return error(404,'未知请求')
 }

@@ -27,7 +27,7 @@ export async function manage({b,path,env,now,hash,sql,reply,error,req,db}){
   const filter=String(b.filter||'').trim().toLowerCase().slice(0,100)
   const offset=Math.max(0,Math.min(10000000,Number(b.offset)||0))
   const [summary,people,logs]=await db.batch([
-   sql('SELECT (SELECT count(*) FROM cases) AS extra,count(*) AS total, count(CASE WHEN until>? THEN 1 END) AS paid FROM learners',now),
+   sql('SELECT (SELECT count(*) FROM cases) AS extra,500+(SELECT count(*) FROM cases)-(SELECT original FROM bank_editions WHERE version=1) AS bankSize,count(*) AS total, count(CASE WHEN until>? THEN 1 END) AS paid FROM learners',now),
    sql('SELECT name,until FROM learners WHERE instr(name,?)>0 AND (?=0 OR until>?) ORDER BY rowid DESC LIMIT 21 OFFSET ?',filter,b.paid?1:0,now,offset),
    sql('SELECT name,action,stamp FROM actions ORDER BY rowid DESC LIMIT 8')
   ])
