@@ -109,7 +109,7 @@ C('cp-textuality', '篇章性', {
   a: ['textuality'],
   y: 1981, p: '1981—',
   s: '使一段语言成为"篇章"而非一串句子的七项标准：衔接、连贯、意图性、可接受性、信息性、情景性、互文性。',
-  b: '由[[戴维·罗斯]]与 Dressler提出，是[[语篇语言学]]的经典框架。\n\n七项标准中，衔接与连贯是语言学讨论最多的两项，但作者强调七项缺一不可。',
+  b: '由 Robert-Alain de Beaugrande 与 Wolfgang U. Dressler 在 1981 年的 Introduction to Text Linguistics 中提出，是[[语篇语言学]]的经典框架。\n\n七项标准中，衔接与连贯是语言学讨论最多的两项，但作者强调七项缺一不可。',
   br: 'br-textling', dm: 'dm-structure', wk: 'wk-shenme-textling', cn: 'cp-cohesion',
 });
 C('cp-intentionality', '意图性', {

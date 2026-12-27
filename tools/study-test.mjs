@@ -30,3 +30,24 @@ for(const e of es){
  if(refs[0].kind.includes('延伸')){extra++;assert.notEqual(e.type,'理论',e.name)}
 }
 console.log('仅提供延伸阅读',extra)
+
+import {citation} from '../js/references.js'
+import {readingList} from '../js/reading-list.js'
+const targeted=es.filter(e=>readingList(e.id).length)
+assert(targeted.length>=713)
+assert(targeted.filter(e=>readingList(e.id).some(r=>r.location)).length>=473)
+for(const e of es){
+ const refs=references(e,store)
+ assert(!refs.some(r=>/模块参考|延伸阅读/.test(r.kind)),e.name)
+ assert.equal(new Set(refs.map(citation)).size,refs.length,e.name)
+ for(const r of readingList(e.id)){
+  assert(r.scope&&r.access&&r.text,e.name)
+  assert.equal(new URL(r.url).protocol,'https:')
+ }
+}
+const firstRef=id=>references(es.find(e=>e.id===id),store)[0]
+assert.match(citation(firstRef('th-input-hypothesis')),/第 20 页.*#page=27/)
+assert.match(firstRef('cp-textuality').text,/de Beaugrande.*Dressler/)
+assert.match(firstRef('sc-ross').text,/Constraints on Variables/)
+assert.match(firstRef('sc-shu').text,/什么是语义学/)
+console.log('通过百科书目、定位与复制内容断言')

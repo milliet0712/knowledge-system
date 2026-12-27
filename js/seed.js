@@ -59,7 +59,7 @@ C('cp-wtc','二语交际意愿',{
 export const SEED = {
   schemaId: 'linguistics',
   // 数据版本：改了内置数据就加一，App 会据此把内置内容刷新成新版（用户自建条目保留）。
-  version: 4,
+  version: 5,
   // 旧版里这些 id 被错当成"流派"，新版改成了学科分支，刷新时一并清掉。
   dropped: ['sm-pragmatics', 'sm-socioling', 'sm-anthro'],
   entries,

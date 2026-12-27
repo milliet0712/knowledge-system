@@ -77,3 +77,13 @@ body{font-size:16px}.brand{cursor:pointer;font-size:18px}.logo{font-size:28px}.t
 .lcTrack span{display:block;width:100%;background:#3766dc;border-radius:4px}
 .learningCenter .subtle{font-size:14px;line-height:1.65;margin:10px 0}
 @media(max-width:760px){.lcGrid{grid-template-columns:1fr}.lcGrid .lcCard,.lcHero{padding:16px}.lcStats{gap:6px}.lcStats a{text-align:center;font-size:13px;padding:11px 0}.lcStats strong{font-size:23px}.lcGraph button{font-size:11px}}
+
+.refs{overflow-wrap:anywhere}
+.refs .refHeading{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-bottom:8px}
+.refs .refHeading :is(h2,.refTag){margin:0}
+.refs .refHeading strong{flex:1 1 220px;font-size:16px;line-height:1.6}
+.refs .refHeading button{margin-left:auto}
+.refs .refLocation{color:var(--tone,#2553a3);font-size:15px;font-weight:600;margin:7px 0}
+.refs .actions{flex-wrap:wrap;row-gap:6px}
+.refs li{padding:16px 0}
+@media(max-width:520px){.refs ol{padding-left:18px}.refs li p{font-size:15px}.refs .actions{column-gap:12px}}
