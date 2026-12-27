@@ -1,3 +1,4 @@
+import {recordAttempt} from './progress.js'
 import {h} from './ui.js'
 import {questions,fields} from './past-data.js'
 import {meter,consume,promptFor} from './access.js'
@@ -51,13 +52,15 @@ function sample(pool){
 function select(title,options,onchange){
  return h('select',{'aria-label':title,onchange,class:'input'},h('option',{value:''},title),...options.map(v=>h('option',{value:v},v)))
 }
+export function pastMarks(){
+ try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}
+}
 export function past(root,params){
  const ext=params.get('past')==='tw',pool=ext?tw:cn,url=base+(ext?'tw':'cn')
  const branch=params.get('branch'),set=pool.filter(q=>q.branch===branch)
  const panel=box('pastPanel')
  root.append(panel)
- let marks={}
- try{marks=JSON.parse(localStorage.getItem(key))||{}}catch{}
+ const marks=pastMarks()
  const tabs=()=>row(link('大陆考研 · '+cn.length,base+'cn',ext?'lightBtn':'go'),link('台湾高校拓展 · '+tw.length,base+'tw',ext?'go':'lightBtn'))
  const info=note('按校方原卷题号整理，题干有节选或转述。参考答案由知语借助 AI 编写，附自评建议与参考文献，原题全文、图表、语料和分值请查看原卷。若链接暂时打不开，可按院校、年份和科目在学校研招网查找。')
  const header=()=>[link('← 返回自测','#/quiz','txtLink'),h('h1',{},'真题自测'),tabs(),meter('quiz'),info]
@@ -78,6 +81,7 @@ export function past(root,params){
  const year=select('全部年份',unique(set,'year').sort().reverse(),filter)
  const search=h('input',{type:'search',class:'input',placeholder:'搜索题干或术语','aria-label':'搜索题干或术语',oninput:filter})
  const state=select('全部进度',['未作答','待重练','已掌握'],filter)
+ if(params.has('again'))state.value='待重练'
  const status=q=>marks[q.id]==='again'?'待重练':marks[q.id]==='done'?'已掌握':'未作答'
  function filter(){
   const result=set.filter(q=>(!school.value||school.value===q.paper.school)&&(!year.value||year.value===q.paper.year)&&
@@ -108,7 +112,7 @@ export function past(root,params){
    top()
    if(!q){
     card.append(h('h2',{},'本轮自评 · 掌握 '+(batch.length-missed.length)+' / '+batch.length),
-     ...missed.map(x=>box('pastMiss',x.prompt,source(x))),button('继续选题',back,'go'))
+     ...missed.map(x=>box('pastMiss',x.prompt,source(x))),row(button('继续选题',back,'go'),link('个人学习中心','#/center')))
     return
    }
    const answer=h('textarea',{class:'input',rows:5,placeholder:'写下思路，也可以在纸上作答。草稿不上传，切题后清空。','aria-label':'作答草稿'})
@@ -135,6 +139,7 @@ export function past(root,params){
     feedback.scrollIntoView({block:'nearest'})
    },'go')
    function grade(done){
+    recordAttempt('past')
     if(!done)missed.push(q)
     marks[q.id]=done?'done':'again'
     try{localStorage.setItem(key,JSON.stringify(marks))}catch{}

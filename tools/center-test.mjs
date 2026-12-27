@@ -1,0 +1,60 @@
+import {JSDOM} from 'jsdom'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+const {window:w}=new JSDOM(readFileSync(new URL('../index.html',import.meta.url),'utf8'),{url:'https://example.test/',pretendToBeVisual:true})
+for(const k of ['document','history','location','localStorage','requestAnimationFrame','Node','HTMLElement','Event','window','getComputedStyle'])globalThis[k]=w[k]
+w.scrollTo=()=>{}
+w.Element.prototype.scrollIntoView=()=>{}
+const pause=()=>new Promise(r=>setTimeout(r,60))
+const q=s=>document.querySelector(s)
+const root=q('#view')
+const click=async s=>{const el=[...root.querySelectorAll('a,button')].find(x=>x.textContent.startsWith(s));assert(el,s);el.click();await pause()}
+async function visit(hash,match){
+ location.hash=hash;await pause()
+ assert(root.textContent.includes(match),hash+' '+root.textContent.slice(0,60));console.log('OK',hash)
+}
+import {activity,summary} from '../js/progress.js'
+import {studyDate} from '../js/limits.js'
+import {questions} from '../js/past-data.js'
+const now=Date.parse('2026-01-01T16:01Z')
+const stats=summary({'2025-12-31':2},{'2026-01-01':{quiz:2,correct:1}},now)
+assert.equal(stats.today.date,'2026-01-02')
+assert.equal(stats.streak,2)
+assert.equal(stats.days,2)
+assert.equal(stats.week[5].total,2)
+const tid='th-input-hypothesis'
+const old={notes:{[tid]:'我的笔记'},days:{[studyDate()]:2},cards:{[tid]:{count:1,due:0}},errors:[tid],material:[]}
+localStorage.setItem('lingua-study-1',JSON.stringify(old))
+localStorage.setItem('kb-favorites',JSON.stringify([{id:tid,at:1}]))
+localStorage.setItem('zhiyu-past-progress-v1',JSON.stringify({[questions[0].id]:'again'}))
+await import('../js/app.js')
+await pause()
+await visit('#/e/'+tid,'知识详解')
+await visit('#/center','个人学习中心')
+assert.deepEqual([...root.querySelectorAll('.lcStats strong')].map(n=>n.textContent),['1','1','1','1'])
+assert(q('.lcItem[href="#/e/'+tid+'"]'))
+assert(q('.lcHero').textContent.includes('2 / 10'))
+await click('调整目标')
+q('.lcForm input').value='3'
+await click('保存目标')
+assert.equal(activity().goal,3)
+await click('复习到期卡片')
+await click('显示答案')
+await click('记住了')
+await visit('#/center','已达标')
+await click('重练随堂错题')
+q('.answer').click();await pause()
+assert.equal(activity().days[studyDate()].quiz,1)
+await visit('#/center','答对')
+q('a[href*="again=1"]').click();await pause()
+assert.equal(root.querySelectorAll('.pastList article').length,1)
+await click('练这道题')
+await click('查看作答要点')
+await click('已掌握')
+await visit('#/center','已掌握 1')
+assert.equal(activity().days[studyDate()].past,1)
+assert.equal(q('.lcHero progress').value,3)
+assert(!root.querySelector('a[href*="again=1"]'))
+assert.equal(JSON.parse(localStorage.getItem('lingua-study-1')).notes[tid],'我的笔记')
+console.log('PASS personal learning center, old progress, time zone, review, quiz, past re-practice')
+w.close()

@@ -1,3 +1,5 @@
+import {recordAttempt,remember} from './progress.js'
+import {learningCenter} from './center.js'
 import {past,pastIntro} from './past.js'
 import {meter,promptFor,isMember,consume} from './access.js'
 import {studyDate as today} from './limits.js'
@@ -82,6 +84,9 @@ function art(){
  <g fill="#f9ad40"><path d="M78 54l4 12 12 4-12 4-4 12-4-12-12-4 12-4Z"/><circle cx="338" cy="67" r="7"/><circle cx="104" cy="203" r="6"/></g><g fill="#3059d3"><circle cx="42" cy="137" r="5"/><circle cx="286" cy="184" r="5"/><circle cx="135" cy="24" r="4"/></g></svg>`
  return box
 }
+export function center(root){
+ learningCenter(root,data,due())
+}
 export function dashboard(root){
  const input=h('input',{type:'search','aria-label':'搜索知识库',placeholder:'搜术语、学者，或输入「输入假说和输出假说的区别」'})
  function go(q){
@@ -94,7 +99,7 @@ export function dashboard(root){
  root.append(div('cover',div('intro',div('eyebrow','LINGUISTICS   /   知识图谱'),title('探索语言学的脉络'),
  sub(store.entries.length+' 个知识条目，'+store.edges.length.toLocaleString()+' 条关联。从一个问题开始，串起理论与学者。'),
  form,row(...['二语习得','乔姆斯基','i+1','语义学和语用学的区别'].map(q=>btn(q,()=>go(q),'keyword')))),art()),
- heading('学习工作台',link('我的收藏','#/fav','txtLink')),
+ heading('学习工作台',link('个人学习中心 →','#/center','txtLink')),
  div('tri',...[
  ['▤','今日复习',tasks?tasks+' 张到期 · 今日已练 '+(data.days[today()]||0)+' 次':data.days[today()]?'今日已练 '+data.days[today()]+' 次':'选一个专题，开始记忆','#/study'],
  ['◫','理论对比','从不同角度并排读懂理论','#/compare'],
@@ -103,7 +108,7 @@ export function dashboard(root){
  heading('专题研读',link('全部 '+topics.length+' 个专题','#/topics','txtLink')),
  topicGrid([0,1,2,13,23,26].map(i=>topics[i])),heading('探索知识库',link('学科地图','#/map','txtLink')),
  div('shelf',...store.schema.entityTypes.map(t=>link(t.id+'  '+store.entries.filter(x=>x.type===t.id).length,'#/list?type='+encodeURIComponent(t.id),'shelfLink'))),
- row(link('资料提取','#/notes'),link('学术谱系','#/lineage'),link('流派矩阵','#/matrix'),link('关系路径','#/path'),link('数据管理','#/data')))
+ row(link('我的收藏','#/fav'),link('资料提取','#/notes'),link('学术谱系','#/lineage'),link('流派矩阵','#/matrix'),link('关系路径','#/path'),link('数据管理','#/data')))
 }
 function field(e,key){
  return clean(e.body).split('\n').find(x=>x.startsWith('【'+key+'】'))?.slice(key.length+2)
@@ -123,6 +128,7 @@ function picture(es){
  canvas.toBlob(blob=>saveFile('知语-知识卡.png',blob))
 }
 export function detailTools(root,e){
+ remember(e.id)
  const note=h('textarea',{class:'input',rows:4,placeholder:'写下例句、疑问或阅读出处…','aria-label':'个人笔记'})
  note.value=data.notes[e.id]||''
  root.append(div('tools',row(btn('参考文献',()=>document.getElementById('references')?.scrollIntoView({block:'start'})),btn(data.cards[e.id]?'查看复习计划':'加入复习',()=>{stash([e]);location.hash='#/study'},'go'),
@@ -175,6 +181,7 @@ function collection(root,es){
 }
 export function review(root,params){
  const planned=store.entries.filter(e=>data.cards[e.id]),pending=due()
+ if(params.has('due')&&pending.length)return train(root,pending.slice(0,30))
  const i=params.get('topic')
  if(i!==null&&/^\d+$/.test(i)&&topics[i]){
   const {name,question,terms,task,group}=topics[i], es=byNames(terms)
@@ -200,7 +207,7 @@ function train(root,es){
  let index=0
  function draw(){
   window.scrollTo(0,0)
-  if(index===es.length){root.replaceChildren(title('完成 '+index+' 张复习卡'),sub('下次复习时间已按你的反馈更新。'),btn('返回复习中心',()=>backReview(root),'go'));return}
+  if(index===es.length){root.replaceChildren(title('完成 '+index+' 张复习卡'),sub('下次复习时间已按你的反馈更新。'),btn('返回复习中心',()=>backReview(root),'go'),link('个人学习中心','#/center'));return}
   const e=es[index],card=div('flash',div('eyebrow',e.type+'   /   '+(index+1)+' of '+es.length),title(english(e)||e.name),sub('回忆这个术语的含义，试着给出一个例子。'))
   root.replaceChildren(heading('主动回忆',btn('结束练习',()=>backReview(root))),meter('review'),h('progress',{max:es.length,value:index}),card)
   const show=btn('显示答案',async()=>{
@@ -242,6 +249,7 @@ export function quiz(root,params=new URLSearchParams()){
  div('card',heading('语言学专业题库'),sub('会员进阶练习 · 含考研原题节选与改编。答题时可查原卷。'),btn('进入会员题库',()=>document.querySelector('[data-member-entry]')?.click())),
  heading('错题本 · '+errors.length,errors.length?btn('重练错题',()=>start(errors)):null),...errors.map(e=>entryRow(e)))
  if(!errors.length)root.append(sub('还没有错题。'))
+ if(params.has('errors')&&errors.length)return start(errors)
  const index=params.get('topic')
  if(index!==null&&/^\d+$/.test(index)&&topics[index])start(byNames(topics[index].terms))
  function start(es){
@@ -249,7 +257,7 @@ export function quiz(root,params=new URLSearchParams()){
   let i=0,score=0
   function draw(){
    let e=qs[i]
-   if(!e){root.replaceChildren(title('答对 '+score+' / '+qs.length+' 题'),topics[index]?.terms?link('返回专题','#/study?topic='+index):'',btn('查看错题本',()=>{root.replaceChildren();quiz(root)},'go'),link('复习中心','#/study'));return}
+   if(!e){root.replaceChildren(title('答对 '+score+' / '+qs.length+' 题'),topics[index]?.terms?link('返回专题','#/study?topic='+index):'',btn('查看错题本',()=>{root.replaceChildren();quiz(root)},'go'),link('复习中心','#/study'),link('个人学习中心','#/center'));return}
    const choices=shuffle([e,...shuffle(store.entries.filter(x=>x.type===e.type&&x.name!==e.name)).slice(0,3)])
    const card=div('flash',div('eyebrow',e.type+'   /   '+(i+1)+' of '+qs.length),sub('题目来源 · 知语百科 · '+e.type+'条目释义编题'),h('h2',{},clean(e.summary).replaceAll(e.name,'____')))
    root.replaceChildren(title('根据释义选择正确条目'),meter('quiz'),card)
@@ -270,6 +278,7 @@ export function quiz(root,params=new URLSearchParams()){
     }
     for(const b of card.querySelectorAll('button')){b.disabled=true;if(b.textContent===e.name)b.classList.add('correct');else if(b.textContent===x.name)b.classList.add('incorrect')}
     data.errors=data.errors.filter(id=>id!==e.id)
+    recordAttempt('quiz',e===x)
     if(e===x)score++
     else {data.errors.push(e.id);data.cards[e.id]={...data.cards[e.id],due:0}}
     save()
