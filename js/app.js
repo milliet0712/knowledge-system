@@ -89,10 +89,20 @@ function route() {
   const current=nav.querySelector('.on')
   if(current) current.scrollIntoView({inline:'nearest',block:'nearest'})
   if(window.innerWidth<900)nav.scrollLeft=0
+  if (document.documentElement.dataset.localMode) showLocalNotice();
   view.scrollTop = 0;
   window.scrollTo(0, 0);
 }
 
+function showLocalNotice(){
+  if(!store.ready||document.getElementById('local-notice')) return;
+  view.prepend(h('div',{id:'local-notice',class:'card',role:'status'},
+    '会员站暂时未连接，当前可使用免费版。笔记和收藏仅保存在本网址。 ',
+    h('a',{class:'txtLink',href:'https://zhiyu-study.milliet073.workers.dev/'+location.hash},'重试会员站')));
+}
+if(location.hostname==='milliet0712.github.io'){
+  new MutationObserver(showLocalNotice).observe(document.documentElement,{attributes:true,attributeFilter:['data-local-mode']});
+}
 function boot() {
   buildNav();
   const menu=h('dialog',{class:'navdialog'},h('button',{class:'lightBtn',onclick:()=>menu.close()},'关闭'),h('h2',{},'全部功能'),...TABS.map(t=>h('a',{href:t.hash,onclick:()=>menu.close()},t.label)))
