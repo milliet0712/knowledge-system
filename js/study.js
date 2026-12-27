@@ -1,3 +1,4 @@
+import {past,pastIntro} from './past.js'
 import {meter,promptFor,isMember,consume} from './access.js'
 import {studyDate as today} from './limits.js'
 import {h,toast} from './ui.js'
@@ -233,8 +234,10 @@ function shuffle(es){
  return copy
 }
 export function quiz(root,params=new URLSearchParams()){
+ if(params.has('past'))return past(root,params)
  const errors=data.errors.map(getEntry).filter(Boolean)
  root.append(title('随堂自测'),meter('quiz'),sub('每轮最多 5 题，首次答题计 1 轮。答错的条目会进入错题本和复习计划。'),
+ pastIntro(),
  row(...['理论','概念','学者','方法'].map(t=>btn(t+'自测',()=>start(store.entries.filter(e=>e.type===t)),'go'))),
  div('card',heading('语言学专业题库'),sub('会员进阶练习 · 含考研原题节选与改编。答题时可查原卷。'),btn('进入会员题库',()=>document.querySelector('[data-member-entry]')?.click())),
  heading('错题本 · '+errors.length,errors.length?btn('重练错题',()=>start(errors)):null),...errors.map(e=>entryRow(e)))

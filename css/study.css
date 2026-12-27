@@ -19,3 +19,18 @@ body{font-size:16px}.brand{cursor:pointer;font-size:18px}.logo{font-size:28px}.t
 .membership h2{overflow-wrap:anywhere;margin:0 0 16px}
 .membership a{color:#234ac3}
 .membership h3~button{display:block;text-align:left;width:100%;margin:10px 0}
+
+/* 真题自测 */
+.pastIntro,.pastSource{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.pastIntro p{margin:5px 0 0}
+.pastPanel{scroll-margin-top:100px}
+.pastGrid,.pastFilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px}
+.pastBranch{display:grid;gap:8px;padding:18px;border-radius:14px;background:white;color:var(--ink);border:1px solid var(--line);text-decoration:none}
+.pastBranch:hover,.pastBranch:focus-visible{border-color:var(--accent);color:var(--accent)}
+.pastSource,.pastBranch span{font-size:14px;line-height:1.65;color:var(--ink-3)}
+.pastSource{justify-content:flex-start;margin:10px 0 15px;gap:4px 14px}
+.pastSource a{white-space:nowrap}
+.pastPanel .input{min-width:0;width:100%;box-sizing:border-box}
+.pastPanel textarea{display:block;margin:15px 0;padding:12px;font:inherit;resize:vertical}
+.pastMiss{border-top:1px solid var(--line);padding:12px 0}
+@media(max-width:550px){.pastFilters{grid-template-columns:1fr 1fr;gap:8px}.pastGrid{grid-template-columns:1fr 1fr;gap:9px}.pastBranch{padding:12px}.pastBranch span{font-size:13px}}
