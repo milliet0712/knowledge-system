@@ -1,3 +1,4 @@
+import {portal} from './portal.mjs'
 import {tables,metric,redeem} from './growth.mjs'
 import {notify,payment,configured} from './wechat.mjs'
 import {emailAuth} from './email.mjs'
@@ -43,6 +44,8 @@ async function api(req,db,url,env){
  }
  const now=Date.now(),path=url.pathname
  if(path.startsWith('/api/admin/'))return manage({b,path,env,now,hash,sql,reply,error,req,db})
+ const embedded=req.headers.get('X-Study-Panel')==='1'
+ const loginReply=(data,token)=>embedded?reply({...data,sessionToken:token}):reply(data,200,cookie(token))
  const cookie=v=>({'Set-Cookie':'__Host-zhiyu='+v+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+(v?604800:0)})
  if(path==='/api/register'||path==='/api/login'){
   const name=String(b.name||'').trim().toLowerCase()
@@ -59,12 +62,12 @@ async function api(req,db,url,env){
    const result=await sql('INSERT OR IGNORE INTO learners(name,credential,session,expires) VALUES(?,?,?,?)',name,credential,session,now+7*day).run()
    if(!result.meta.changes)return error(409,'用户名已被使用，请换一个')
    await metric(sql,now,'signup').run().catch(()=>{})
-   return reply({name,until:0,key},200,cookie(token))
+   return loginReply({name,until:0,key},token)
   }
   const user=await sql('UPDATE learners SET session=?,expires=?,ticket=NULL WHERE name=? AND credential=? RETURNING name,until',session,now+7*day,name,credential).first()
-  return user?reply(user,200,cookie(token)):error(401,'用户名或登录码有误')
+  return user?loginReply(user,token):error(401,'用户名或登录码有误')
  }
- const raw=req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-zhiyu=([a-f0-9]{40})(?:;|$)/)?.[1]
+ const raw=embedded?req.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{40})$/)?.[1]:req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-zhiyu=([a-f0-9]{40})(?:;|$)/)?.[1]
  const sid=raw?await hash(raw):null
  const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
  if(path.startsWith('/api/email/'))return emailAuth({env,req,path,b,user,sql,db,hash,random,cookie,now,reply,error})
@@ -72,7 +75,7 @@ async function api(req,db,url,env){
  if(path==='/api/me')return reply({...user,...(configured(env,url.origin)?{wx:true}:{}),...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
  if(path==='/api/logout'){
   if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
-  return reply({},200,cookie(''))
+  return embedded?reply({}):reply({},200,cookie(''))
  }
  if(!user)return error(401,'请先登录')
  if(path==='/api/redeem')return redeem({sql,user,b,hash,now,db,reply,error})
@@ -110,6 +113,7 @@ async function api(req,db,url,env){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url)
+ if(url.pathname==='/api/portal'&&req.method==='GET')return portal()
  if(url.pathname==='/api/wx/notify')return notify(req,env)
  if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(req)
  try{return await api(req,env.DB,url,env)}catch{return error(503,'账户服务暂不可用，请稍后再试')}

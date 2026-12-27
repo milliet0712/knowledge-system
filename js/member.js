@@ -9,6 +9,16 @@ const p=s=>h('p',{},s),heading=s=>h('h2',{},s)
 const button=(s,fn,primary=false)=>h('button',{type:'button',class:primary?'go':'lightBtn',onclick:fn},s)
 const date=ms=>new Date(ms).toLocaleString('zh-CN')
 const cloud=document.body.dataset.cloud==='free'
+const embedded=document.body.dataset.portal==='yes'
+const host='https://milliet0712.github.io'
+const tell=(type,data={})=>{if(embedded)window.parent.postMessage({type,...data},host)}
+let token=''
+if(embedded)try{token=sessionStorage.getItem('study-panel')||''}catch{}
+function remember(value){
+ token=value
+ try{if(value)sessionStorage.setItem('study-panel',value);else sessionStorage.removeItem('study-panel')}catch{}
+ tell('account',{signed:!!value})
+}
 function registered(user){
  if(!user.key)return home(user)
  label.textContent='账户'
@@ -23,12 +33,25 @@ async function call(path,body,done){
  active=true
  notice.textContent='正在加载…'
  try{
-  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const headers={'Content-Type':'application/json'}
+  if(embedded){
+   headers['X-Study-Panel']='1'
+   if(token)headers.Authorization='Bearer '+token
+  }
+  const controller=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),18000)
+  let r
+  try{r=await fetch('/api/'+path,{method:'POST',headers,credentials:embedded?'omit':'same-origin',body:JSON.stringify(body),signal:controller.signal})}
+  finally{clearTimeout(timeout)}
   const data=await r.json()
+  if(embedded){
+   if(data.sessionToken)remember(data.sessionToken)
+   if(r.status===401||path==='logout'||(r.ok&&path==='me'&&!data.name))remember('')
+  }
   if(!r.ok){if(r.status===401)home({});notice.textContent=data.error;return}
   notice.textContent=''
   done(data)
- }catch{notice.textContent='连接失败，请检查网络后重试。'}
+ }catch{notice.textContent='连接失败，请检查网络后重试。';if(embedded&&!panel.childElementCount)render(button('重试',open,true))}
  finally{active=false}
 }
 function open(){
@@ -87,10 +110,10 @@ function redeemForm(user){
  input.focus()
 }
 function home(user){
- if(user.emailEnabled)mail=true
- if(user.wx)wx=true
+ if(!embedded&&user.emailEnabled)mail=true
+ if(!embedded&&user.wx)wx=true
  label.textContent=user.name?'账户':'登录'
- const perks=p('百科、参考文献和专题自测免费。会员可用进阶情境题和个性化复习，试运营价 ¥9.90 / 月（30 天），不自动续费。')
+ const perks=embedded?p('免费试用期间，向站长提供用户名即可申请开通进阶练习和个性化复习。请勿发送登录码。'):p('百科、参考文献和专题自测免费。会员可用进阶情境题和个性化复习，试运营价 ¥9.90 / 月（30 天），不自动续费。')
  const local=p('会员练习随账户保存。普通笔记、收藏与基础复习仅保存在当前浏览器，共用设备时请留意。')
  if(!user.name){
   function form(reg){
@@ -106,7 +129,7 @@ function home(user){
  }
  const paid=user.until>Date.now()
  render(heading(user.name),p(paid?'会员有效至 '+date(user.until):user.until?'会员已到期':'免费账户'),perks,
- ...(paid?[button('进阶练习',()=>next(false),true),button('个性化复习',()=>next(true))]:wx?[]:[p('暂未开放在线支付。可向站长领取体验码。')]),
+ ...(paid?[button('进阶练习',()=>next(false),true),button('个性化复习',()=>next(true))]:wx?[]:[p(embedded?'开通后重新打开账户即可查看。':'暂未开放在线支付。可向站长领取体验码。')]),
  cloud?button('兑换会员码',()=>redeemForm(user),!paid):null,wx?button(paid?'微信续期 30 天':'微信开通 30 天',checkout,true):null,mail&&!user.bound&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
 }
 function next(review){
@@ -117,12 +140,23 @@ function next(review){
   panel.append(p('已练 '+q.studied+' / '+q.total+' · 待复习 '+q.due),h('h3',{},q.prompt))
   for(const choice of q.options)panel.append(button(choice,()=>call('answer',{ticket:q.ticket,choice},a=>{
    render(heading(a.correct?'回答正确':'再想一想'),p('你的选择 · '+choice),p('正确答案 · '+a.answer),p(a.reason),
-    h('a',{href:'#/e/'+a.id,onclick:()=>box.close()},'查阅「'+a.term+'」及文献'),p('下次复习 · '+date(a.due)),button('继续',()=>next(review),true),back)
+    h('a',{href:'#/e/'+a.id,onclick:e=>{if(embedded){e.preventDefault();tell('term',{id:a.id})}box.close()}},'查阅「'+a.term+'」及文献'),p('下次复习 · '+date(a.due)),button('继续',()=>next(review),true),back)
   })))
   panel.append(back)
  })
 }
-box.addEventListener('close',()=>render())
+box.addEventListener('close',()=>{render();tell('close')})
+if(embedded){
+ window.addEventListener('message',e=>{
+  if(e.origin!==host||e.source!==window.parent)return
+  if(e.data?.type==='open')open()
+  if(e.data?.type==='dismiss')box.close()
+  if(e.data?.type==='visit')fetch('/api/me',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json','X-Study-Panel':'1'},body:JSON.stringify({visit:true,first:e.data.first===true})}).then(r=>{if(r.ok)tell('counted')}).catch(()=>{})
+ })
+ tell('ready')
+ tell('account',{signed:!!token})
+}else{
+
 // Only send counts, never the local marker or an identifier.
 const visit={}
 let mark=''
@@ -151,3 +185,5 @@ call('me',visit,u=>{
  label.textContent=u.name?'账户':'登录'
  if(visit.visit)try{localStorage.setItem('zhiyu-visit-day',mark)}catch{}
 })
+
+}

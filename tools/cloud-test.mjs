@@ -161,5 +161,28 @@ assert.equal(await notify(990),204)
 assert.equal((await api('me')).until,paidUntil)
 assert((await api('wx/status',{id:order.id})).paid)
 console.log('PASS mock email and WeChat Pay, server amount, signature, duplicate handling')
+const frame=await worker.fetch(new Request(origin+'/api/portal'),env)
+assert.match(frame.headers.get('content-security-policy'),/frame-ancestors https:\/\/milliet0712.github.io/)
+let panelToken=''
+async function panel(path,body={},expected=200){
+ const r=await worker.fetch(new Request(origin+'/api/'+path,{method:'POST',headers:{origin,'Content-Type':'application/json','X-Study-Panel':'1',Authorization:'Bearer '+panelToken,cookie},body:JSON.stringify(body)}),env)
+ assert.equal(r.status,expected)
+ assert(!r.headers.get('set-cookie'))
+ return r.json()
+}
+assert(!(await panel('me')).name)
+const account=await panel('register',{name:'panelstudent'})
+panelToken=account.sessionToken
+assert(panelToken)
+await panel('next',{},403)
+admin=env.ADMIN_KEY
+await api('admin/change',{name:account.name,until:0,action:'grant'})
+assert((await panel('me')).until>Date.now())
+assert((await panel('next')).ticket)
+await panel('logout')
+await panel('next',{},401)
+panelToken=(await panel('login',{name:account.name,password:account.key})).sessionToken
+assert((await panel('me')).until>Date.now())
+console.log('PASS isolated panel registration, manual grant, practice, logout, login')
 db.close()
 console.log('PASS cloud registration, session, expiry, 12 questions, review')

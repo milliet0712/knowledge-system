@@ -1,6 +1,6 @@
 # 知语站长操作指南
 
-当前线上版使用 Cloudflare Workers 和 D1。原 GitHub Pages 的首页和词条会跳转到线上版。两个网址的浏览器数据互相隔离。[原站笔记](https://milliet0712.github.io/knowledge-system/?legacy=1#/notes) 与 [原站收藏](https://milliet0712.github.io/knowledge-system/?legacy=1#/fav) 仍可访问。
+[GitHub Pages 学习主站](https://milliet0712.github.io/knowledge-system/#/) 不再跳转。会员窗口由 Cloudflare 单独提供，沿用原 D1 账户和会员期限。用户只需把用户名发给站长，站长在会员管理中搜索并开通 30 天。请勿索取登录码。切换网址时需要重新登录，本地笔记和收藏不会跨域同步。网络无法访问会员服务时仍可使用免费学习功能。
 
 ## 第一次进入后台
 
