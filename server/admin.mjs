@@ -1,3 +1,4 @@
+import {review} from './feedback.mjs'
 import {issue,report} from './growth.mjs'
 export async function manage({b,path,env,now,hash,sql,reply,error,req,db}){
  if(!env.ADMIN_KEY||env.ADMIN_KEY.trim().length<32)return error(503,'后台已锁定。请站长先在 Cloudflare 设置 ADMIN_KEY 密钥。')
@@ -12,6 +13,7 @@ export async function manage({b,path,env,now,hash,sql,reply,error,req,db}){
   await sql('INSERT INTO limits VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET n=n+1',bucket,now+600000).run()
   return error(401,'密钥不正确')
  }
+ if(path==='/api/admin/feedback')return review({sql,b,reply,error,db})
  if(path==='/api/admin/issue')return issue({b,sql,now,db,hash,reply,error})
  if(path==='/api/admin/revoke-code'){
   const result=await sql('UPDATE vouchers SET revoked=? WHERE id=? AND used IS NULL AND revoked IS NULL AND expiry>?',now,String(b.id),now).run()

@@ -217,6 +217,32 @@ await panel('next',{},401)
 panelToken=(await panel('login',{name:account.name,password:account.key})).sessionToken
 assert((await panel('me')).until>Date.now())
 console.log('PASS isolated panel registration, manual grant, practice, logout, login')
+const fb={receipt:crypto.randomUUID(),entry:'th-input-hypothesis',kind:'补充文献',note:'请检查版本和页码',source:'Krashen (1982)'}
+const gh='https://milliet0712.github.io'
+const preflight=await worker.fetch(new Request(origin+'/api/feedback',{method:'OPTIONS',headers:{origin:gh}}),env)
+assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),gh)
+await api('feedback',fb,403,'https://invalid.test')
+await api('feedback',{...fb,source:''},400,gh)
+await api('feedback',{...fb,entry:'unknown'},400,gh)
+await api('admin/feedback',{state:'待审核'},403,gh)
+admin=''
+await api('admin/feedback',{state:'待审核'},401)
+const receiptResult=await api('feedback',fb,200,gh)
+assert.deepEqual(receiptResult,{id:1,state:'待审核'})
+assert.deepEqual(await api('feedback',fb),receiptResult)
+admin=env.ADMIN_KEY
+const queue=await api('admin/feedback',{state:'待审核'})
+assert.equal(queue.items.length,1)
+assert.equal(queue.items[0].title,'输入假说')
+assert.equal(queue.items[0].source,fb.source)
+const changeFeedback={action:'change',id:1,state:'已采纳',revision:0}
+await api('admin/feedback',changeFeedback)
+await api('admin/feedback',changeFeedback,409)
+assert.deepEqual(await api('feedback',{action:'status',receipt:fb.receipt},200,gh),{id:1,state:'已采纳'})
+await api('feedback',{action:'status',receipt:crypto.randomUUID()},404,gh)
+for(let i=0;i<8;i++)await api('feedback',{...fb,receipt:crypto.randomUUID()})
+await api('feedback',{...fb,receipt:crypto.randomUUID()},429)
+console.log('PASS feedback validation, origin, idempotency, review, receipt and throttling')
 db.close()
 console.log('PASS cloud registration, session, expiry, 500 questions, review')
 const {bank}=await import('../server/bank.mjs')

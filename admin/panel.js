@@ -2,8 +2,9 @@ const $=id=>document.getElementById(id)
 const el=(tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n}
 let key='',offset=0,timer,epoch=0,working=false
 function lock(){
+ queueStart=0;queueRequest++;$('queueState').selectedIndex=0
  clearCodes();clearTimeout(timer);key='';epoch++;offset=0
- for(const id of ['stats','people','logs','msg','count','trend','issued','totals'])$(id).replaceChildren()
+ for(const id of ['queue','queueMsg','queueCount','queuePage','stats','people','logs','msg','count','trend','issued','totals'])$(id).replaceChildren()
  $('bank').value=$('key').value=$('filter').value=''
  $('board').hidden=$('leave').hidden=true
  $('gate').hidden=false
@@ -30,6 +31,7 @@ async function load(change){
   $('leave').hidden=$('board').hidden=false
   $('count').textContent='当前共 '+(d.bankSize??500)+' 题 · 含 40 道考研专项题、'+d.extra+' 道私有题'
   renderSummary(d)
+  loadQueue()
   $('people').replaceChildren()
   if(!d.members.length)$('people').append(el('p','暂无匹配用户'))
   for(const {name,until} of d.members){
@@ -142,3 +144,50 @@ function renderSummary(d){
   return row
  }))
 }
+
+let queueStart=0,queueRequest=0
+async function loadQueue(){
+ const serial=++queueRequest,state=$('queueState').value
+ $('queueMsg').textContent='正在读取…'
+ $('queue').replaceChildren()
+ $('older').disabled=$('newer').disabled=true
+ try{
+  const data=await api('feedback',{state,offset:queueStart})
+  if(serial!==queueRequest)return
+  if(!data.items.length&&queueStart){queueStart-=10;return loadQueue()}
+  $('queueCount').textContent=Array.from($('queueState').options,o=>o.value+' '+(data.counts.find(x=>x.state===o.value)?.n||0)).join(' · ')
+  $('queueMsg').textContent=data.items.length?'':'暂无此类反馈'
+  $('queuePage').textContent='第 '+(queueStart/10+1)+' 页'
+  $('older').disabled=!queueStart
+  $('newer').disabled=!data.more
+  for(const item of data.items){
+   const card=el('article','','item')
+   const link=el('a',item.title+' ↗')
+   link.href='https://milliet0712.github.io/knowledge-system/#/e/'+encodeURIComponent(item.entry)
+   link.target='_blank';link.rel='noopener noreferrer'
+   const heading=el('div','','row spread')
+   heading.append(link,el('small','#'+item.id+' · '+item.kind+' · '+new Date(item.created).toLocaleString('zh-CN')))
+   card.append(heading,el('p',item.note))
+   if(item.source)card.append(el('p','参考来源　'+item.source))
+   const row=el('div','','row')
+   for(const option of $('queueState').options){
+    const next=option.value
+    if(next===state)continue
+    const button=el('button',next==='待审核'?'重新审核':'标为'+next)
+    button.onclick=async()=>{
+     if(!confirm('将反馈 #'+item.id+' 标记为「'+next+'」？'))return
+     button.disabled=true
+     try{
+      await api('feedback',{action:'change',id:item.id,revision:item.revision,state:next})
+      if(key)loadQueue()
+     }catch(e){if(serial===queueRequest){button.disabled=false;$('queueMsg').textContent=e.message}}
+    }
+    row.append(button)
+   }
+   card.append(row);$('queue').append(card)
+  }
+ }catch(e){if(serial===queueRequest)$('queueMsg').textContent=e.message}
+}
+$('queueState').onchange=$('reloadQueue').onclick=()=>{queueStart=0;loadQueue()}
+$('older').onclick=()=>{queueStart-=10;loadQueue()}
+$('newer').onclick=()=>{queueStart+=10;loadQueue()}

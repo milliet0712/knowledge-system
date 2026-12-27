@@ -1,3 +1,4 @@
+import {feedbackTables,submit} from './feedback.mjs'
 import {quotaTable,allowance} from './allowance.mjs'
 import {portal} from './portal.mjs'
 import {tables,metric,redeem} from './growth.mjs'
@@ -13,8 +14,8 @@ const hash=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new 
 const reply=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}})
 const error=(status,message)=>reply({error:message},status)
 let ready=false
-async function api(req,db,url,env){
- if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('content-type')!=='application/json')return error(403,'请求来源不符')
+async function api(req,db,url,env,allowedOrigin=url.origin){
+ if(req.method!=='POST'||req.headers.get('origin')!==allowedOrigin||req.headers.get('content-type')!=='application/json')return error(403,'请求来源不符')
  if(!req.body)return error(400,'缺少请求内容')
  const reader=req.body.getReader(),decoder=new TextDecoder()
  let size=0,rawBody=''
@@ -31,7 +32,7 @@ async function api(req,db,url,env){
  const sql=(s,...args)=>args.length?db.prepare(s).bind(...args):db.prepare(s)
  if(!ready){
   await db.batch([
-   ...tables(sql),quotaTable(sql),
+   ...tables(sql),quotaTable(sql),...feedbackTables(sql),
    sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
@@ -46,6 +47,7 @@ async function api(req,db,url,env){
   ready=true
  }
  const now=Date.now(),path=url.pathname
+ if(path==='/api/feedback')return submit({b,req,sql,now,hash,reply,error})
  if(path.startsWith('/api/admin/'))return manage({b,path,env,now,hash,sql,reply,error,req,db})
  const embedded=req.headers.get('X-Study-Panel')==='1'
  const loginReply=(data,token)=>embedded?reply({...data,sessionToken:token}):reply(data,200,cookie(token))
@@ -124,6 +126,13 @@ async function api(req,db,url,env){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url)
+ if(url.pathname==='/api/feedback'&&req.headers.get('origin')==='https://milliet0712.github.io'){
+  const origin='https://milliet0712.github.io'
+  const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin','Cache-Control':'no-store'}
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers})
+  const res=await api(req,env.DB,url,env,origin).catch(()=>error(503,'反馈服务暂时不可用，请稍后重试'))
+  return new Response(res.body,{status:res.status,headers:{...headers,'Content-Type':'application/json'}})
+ }
  if(url.pathname==='/api/portal'&&req.method==='GET')return portal()
  if(url.pathname==='/api/wx/notify')return notify(req,env)
  if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(req)

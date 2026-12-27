@@ -66,4 +66,4 @@ for(const r of rows){
 const exams=rows.splice(0,initial)
 rows.sort((x,y)=>hash(x[1])-hash(y[1]))
 console.log('试卷题',initial,'题词或题干节选',exams.filter(x=>x[7].excerpt).length,'百科编题',rows.length)
-writeFileSync(new URL('../server/.bank.mjs',import.meta.url),'export default '+JSON.stringify([...exams,...rows]))
+writeFileSync(new URL('../server/.bank.mjs',import.meta.url),'export default '+JSON.stringify([...exams,...rows])+'\nexport const entryNames='+JSON.stringify(entries.map(e=>[e.id,e.name])))

@@ -1,3 +1,4 @@
+import {feedback} from '../feedback.js'
 import {references,refNotice,sourceLabel,citation} from '../references.js'
 // 详情页：卡片 + 局部关系图 + 关系分组（正反两侧自动合并）+ 路径探索
 import { h, typeChip, edgeChip, renderBody, toast, fmtYear } from '../ui.js';
@@ -85,6 +86,7 @@ export function renderDetail(root, id) {
     h('div',{class:'refHeading'},h('h2',{},'参考文献'),
       refs.length>1&&h('button',{class:'keyword',onclick:()=>copyRefs(refs)},'复制全部书目')),
     h('p',{class:'subtle'},refNotice(refs)),h('ol',{},citations)))
+  root.append(feedback(e))
   // ── 局部关系图 ──
   const graphHost = h('div', { class: 'graph-host' });
   const toggle = h(

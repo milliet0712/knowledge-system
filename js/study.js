@@ -132,7 +132,7 @@ export function detailTools(root,e){
  const note=h('textarea',{class:'input',rows:4,placeholder:'写下例句、疑问或阅读出处…','aria-label':'个人笔记'})
  note.value=data.notes[e.id]||''
  root.append(div('tools',row(btn('参考文献',()=>document.getElementById('references')?.scrollIntoView({block:'start'})),btn(data.cards[e.id]?'查看复习计划':'加入复习',()=>{stash([e]);location.hash='#/study'},'go'),
- link('加入对比',compareURL([e])),btn('保存图片',()=>picture([e])),btn('复制链接',share),btn('打印 / PDF',()=>window.print())),
+ link('加入对比',compareURL([e])),btn('反馈纠错',()=>{const box=document.getElementById('feedback');if(box){box.open=true;box.scrollIntoView({block:'start'});box.querySelector('select').focus({preventScroll:true})}}),btn('保存图片',()=>picture([e])),btn('复制链接',share),btn('打印 / PDF',()=>window.print())),
  h('details',{},h('summary',{},note.value?'查看我的笔记':'写笔记'),note,btn('保存笔记',()=>{data.notes[e.id]=note.value.trim();save();toast('笔记已更新')}))))
 }
 export function compare(root,params,verified=false){
