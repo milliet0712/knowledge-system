@@ -14,6 +14,17 @@ async function visit(hash,match){
  assert(root.textContent.includes(match),hash+' '+root.textContent.slice(0,60));console.log('OK',hash)
 }
 import {questions,papers,fields} from '../js/past-data.js'
+import {answerGuide} from '../js/past.js'
+import * as resources from '../js/past-guides.js'
+assert.deepEqual(Object.keys(resources.guides).sort(),questions.map(x=>x.id).sort())
+for(const x of questions){
+ const panel=answerGuide(x,resources)
+ assert.equal(panel.querySelectorAll('input').length,2)
+ assert(panel.textContent.includes(x.hint)&&!panel.textContent.includes('undefined'))
+ const refs=panel.querySelectorAll('li a')
+ assert(refs.length,x.id)
+ for(const a of refs)assert.equal(new URL(a.href).protocol,'https:')
+}
 assert.equal(new Set(questions.map(x=>x.id)).size,questions.length)
 assert.equal(new Set(questions.map(x=>x.paper.url)).size,Object.keys(papers).length)
 for(const x of questions){
@@ -41,7 +52,10 @@ for(const ext of [true,false]){
 await visit('#/quiz?past=cn&branch=句','句法学')
 await click('随机练习')
 for(let i=0;i<5;i++){
+ assert(!q('.pastGuide'))
  await click('查看作答要点')
+ assert(q('.pastSource')&&q('.pastGuide li a'))
+ q('.pastCheck input').click()
  assert(root.textContent.includes('剩余 4 / 5'))
  await click(i?'已掌握':'待重练')
 }
@@ -51,6 +65,6 @@ assert(root.textContent.includes('待重练'))
 for(let i=0;i<4;i++){await click('练这道题');await click('查看作答要点');await click('← 返回选题')}
 await click('练这道题')
 await click('查看作答要点')
-assert(root.textContent.includes('已用完'))
+assert(root.textContent.includes('已用完')&&!q('.pastGuide'))
 console.log('PASS',questions.length,'questions, source links, grading and limits')
 w.close()

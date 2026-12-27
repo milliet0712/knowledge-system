@@ -34,3 +34,16 @@ body{font-size:16px}.brand{cursor:pointer;font-size:18px}.logo{font-size:28px}.t
 .pastPanel textarea{display:block;margin:15px 0;padding:12px;font:inherit;resize:vertical}
 .pastMiss{border-top:1px solid var(--line);padding:12px 0}
 @media(max-width:550px){.pastFilters{grid-template-columns:1fr 1fr;gap:8px}.pastGrid{grid-template-columns:1fr 1fr;gap:9px}.pastBranch{padding:12px}.pastBranch span{font-size:13px}}
+.pastGuide{line-height:1.8;overflow-wrap:anywhere}
+.pastGuide h3{font-size:1.1rem;margin:22px 0 6px}
+.pastGuide .subtle{margin:4px 0 12px;font-size:.9rem}
+.pastGuide ol{padding-left:1.5em}
+.pastGuide li{margin:12px 0;font-size:.95rem}
+.pastGuide li a{display:inline-block;margin-right:8px}
+.pastGuide li span{display:block}
+.pastLocation{color:var(--ink-2)}
+.pastCaveat{border-left:3px solid var(--accent);padding:12px 16px;background:#f4f7ff}
+.pastCaveat p{margin:4px 0 0}
+.pastCheck{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;margin:6px 0;border-radius:9px;background:#f5f8fc;cursor:pointer}
+.pastCheck input{width:18px;height:18px;flex:none;margin:5px 0 0;accent-color:var(--accent)}
+.pastCheck:has(:checked){background:#e9f7f2;color:#12634b}

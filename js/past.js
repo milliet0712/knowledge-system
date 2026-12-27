@@ -20,6 +20,26 @@ function source(q){
  return box('pastSource',h('span',{},school+' · '+year+' 年'+(extension?'（'+(Number(year)-1911)+' 学年度）':'')+' · '+subject+' · 题号 '+q.num),
  h('a',{href:url+(page?'#page='+page:''),target:'_blank',rel:'noopener noreferrer',class:'txtLink'},'校方原卷 ↗'))
 }
+export function answerGuide(q,{guides,locations,works}){
+ const [keys,analysis,first,second,caveat]=guides[q.id]
+ const bibliography=keys.map(k=>{
+  const [id,section,pdfPage]=locations[k]
+  const [title,url]=works[id]
+  const catalog=['h1','dd','y5','wa','w2','sx'].includes(id)
+  const label=pdfPage?'教材 PDF（约 153 MB）':catalog?'查阅目录':'查看资料'
+  return h('li',{},h('span',{},title),section?box('pastLocation',section):null,
+   h('a',{href:url+(pdfPage?'#page='+pdfPage:''),class:'txtLink',target:'_blank',rel:'noopener noreferrer'},label+' ↗'))
+ })
+ return h('section',{class:'pastGuide','aria-label':'参考答案与依据'},
+  h('h3',{},'参考答案'),note('知语 · AI 辅助编写。未采用院校标准答案或官方评分细则。'),
+  h('p',{},q.hint),h('p',{},analysis),
+  caveat?box('pastCaveat',h('strong',{},'分析口径'),h('p',{},caveat)):null,
+  h('h3',{},'建议采分点'),note('勾选自己答到的内容，再决定是否需要重练。'),
+  ...[first,second].map(point=>h('label',{class:'pastCheck'},h('input',{type:'checkbox'}),point)),
+  h('h3',{},'理论依据与参考文献'),
+  note('以下资料供核对概念与分析方法。例句分析由知语整理。部分链接仅提供目录，可按书名和章节查阅。'),
+  h('ol',{},...bibliography))
+}
 function sample(pool){
  const a=pool.slice()
  for(let i=a.length-1;i>0;i--){
@@ -39,7 +59,7 @@ export function past(root,params){
  let marks={}
  try{marks=JSON.parse(localStorage.getItem(key))||{}}catch{}
  const tabs=()=>row(link('大陆考研 · '+cn.length,base+'cn',ext?'lightBtn':'go'),link('台湾高校拓展 · '+tw.length,base+'tw',ext?'go':'lightBtn'))
- const info=note('按校方原卷题号整理，题干有节选或转述。作答要点由知语编写，原题全文、图表、语料和分值请查看原卷。若链接暂时打不开，可按院校、年份和科目在学校研招网查找。')
+ const info=note('按校方原卷题号整理，题干有节选或转述。参考答案由知语借助 AI 编写，附自评建议与参考文献，原题全文、图表、语料和分值请查看原卷。若链接暂时打不开，可按院校、年份和科目在学校研招网查找。')
  const header=()=>[link('← 返回自测','#/quiz','txtLink'),h('h1',{},'真题自测'),tabs(),meter('quiz'),info]
  if(!set.length){
   const grid=box('pastGrid')
@@ -93,16 +113,26 @@ export function past(root,params){
    }
    const answer=h('textarea',{class:'input',rows:5,placeholder:'写下思路，也可以在纸上作答。草稿不上传，切题后清空。','aria-label':'作答草稿'})
    const feedback=box('')
-   const reveal=button('查看作答要点',async()=>{
+   const reveal=button('查看作答要点与出处',async()=>{
     if(reveal.disabled)return
     reveal.disabled=true
+    let guide
+    try{
+     guide=await import('./past-guides.js')
+    }catch{
+     feedback.replaceChildren(note('参考资料加载失败，本次未扣次数。请联网重试或刷新页面。'))
+     reveal.disabled=false
+     return
+    }
+    if(!reveal.isConnected)return
     if(!paid){
      const result=await consume('quiz')
      if(result!=='ok'){feedback.replaceChildren(promptFor('quiz',result==='error'));reveal.disabled=false;return}
      paid=true
     }
     reveal.remove()
-    feedback.replaceChildren(h('h3',{},'知语作答要点 · 供自评'),h('p',{},q.hint),row(button('待重练',()=>grade(false)),button('已掌握',()=>grade(true),'go')))
+    feedback.replaceChildren(answerGuide(q,guide),row(button('待重练',()=>grade(false)),button('已掌握',()=>grade(true),'go')))
+    feedback.scrollIntoView({block:'nearest'})
    },'go')
    function grade(done){
     if(!done)missed.push(q)
