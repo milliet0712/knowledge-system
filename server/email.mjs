@@ -1,3 +1,4 @@
+import {metric} from './growth.mjs'
 // Identity Toolkit owns passwords, mailbox verification and password reset.
 export async function emailAuth({env,req,path,b,user,sql,db,hash,random,cookie,now,reply,error}){
  if(!env.FIREBASE_API_KEY)return error(503,'邮箱服务尚未启用，请使用原登录方式')
@@ -43,6 +44,7 @@ export async function emailAuth({env,req,path,b,user,sql,db,hash,random,cookie,n
  const name=linked?.name||'u.'+uid.slice(0,20)
  const token=random(),session=await hash(token)
  if(!linked)await db.batch([sql('INSERT INTO identities VALUES(?,?)',uid,name),sql('INSERT INTO learners(name,credential) VALUES(?,?)',name,random())])
+ if(!linked)await metric(sql,now,'signup').run().catch(()=>{})
  const data=await sql('UPDATE learners SET session=?,expires=?,ticket=NULL WHERE name=? RETURNING name,until',session,now+3600000,name).first()
  return reply(data,200,cookie(token))
 }

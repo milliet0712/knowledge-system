@@ -1,5 +1,5 @@
 // Native API v3, direct merchant / WeChat Pay public-key mode. No real requests by default.
-const price=1290, period=30*86400000
+const price=990, period=30*86400000
 const text=new TextEncoder()
 const rsa={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'}
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))

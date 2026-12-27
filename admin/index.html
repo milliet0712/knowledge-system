@@ -1,14 +1,28 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>站长后台 · 知语</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#192840;font:15px/1.6 system-ui,sans-serif}main{max-width:940px;margin:4vh auto;padding:16px}a{color:#214cb8;text-decoration:none}h1{font-size:27px}h2{font-size:18px}p{color:#55657b}section{background:white;border:1px solid #dee6f0;padding:20px;border-radius:18px;margin:16px 0}.row,form{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}input,button{font:inherit;padding:10px;border:1px solid #d5dfee;border-radius:10px;background:white;max-width:100%}button{cursor:pointer;color:#284fa4}button:disabled{opacity:.45}button.main{background:#2456cb;color:white;border-color:transparent}strong{font-size:29px;padding:0 18px 0 6px}.item{border-top:1px solid #edf0f6;padding:12px 0;overflow-wrap:anywhere}small{display:block;color:#58677d}#msg{color:#9a3919}.danger{color:#ab371c}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+#stats div{padding:12px;background:#f2f6fc;border-radius:12px}#stats div:nth-child(-n+4){background:#e7f0fe;color:#174798}strong{display:block;padding:0;line-height:1.35;font-variant-numeric:tabular-nums}
+select,textarea{font:inherit;border:1px solid #d5dfee;border-radius:10px;padding:10px;background:white}textarea{width:100%;box-sizing:border-box;font:16px monospace;white-space:pre;min-height:70px}
+summary{cursor:pointer;font-weight:600;color:#284fa4}#trend{overflow:auto;margin:10px 0}table{width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:8px;border-bottom:1px solid #edf0f6;white-space:nowrap}th{font-size:13px;color:#526581}th:first-child,td:first-child{text-align:left}td.bar{background:linear-gradient(to right,#def1eb var(--size),transparent var(--size))}
+#fresh{background:#eef8f4;padding:12px;border-radius:12px;margin-top:14px}
+@media(max-width:640px){#stats{grid-template-columns:1fr 1fr}main{margin:0 auto;padding:10px}section{padding:14px}td,th{padding:6px}strong{font-size:24px}}
 </style>
 <main><div class="row spread"><a href="/">◈ 知语 / 返回学习</a><button id="leave" hidden>锁定后台</button></div><h1>站长后台</h1>
 <section id="gate"><form id="login"><input id="key" type="password" placeholder="站长密钥" aria-label="站长密钥" required autocomplete="off"><button class="main">进入后台</button></form><p>仅供站长使用。密钥只在当前页面内存中使用，闲置 10 分钟后自动锁定。</p></section>
 <div role="status" id="msg"></div>
-<div hidden id="board"><section id="stats"></section>
+<div hidden id="board"><section class="summary"><div class="row spread"><h2>运营概览</h2><button id="refresh">刷新数据</button></div><div id="stats"></div>
+<details open><summary>近 7 天趋势 · 北京时间</summary><div id="trend"></div>
+<small>从上线日起统计会员站首页与应用的打开次数，含刷新。访客由浏览器按天估算，同一个人换设备可能重复计数。横线表示尚无数据。</small></details></section>
+<section><h2>会员兑换码</h2><p>7 天体验码每个账户限用一次。30 天会员码可续期。每个码限用一次，生成后 30 天内有效。</p>
+<form id="generate"><label>类型 <select id="days"><option value="7">7 天体验</option><option value="30">30 天会员</option></select></label><label>数量 <input id="quantity" type="number" min="1" max="20" required value="1"></label><button class="main">生成兑换码</button></form>
+<div id="fresh" hidden><p id="expiry"></p><textarea id="codes" readonly aria-label="新生成的兑换码"></textarea>
+<div class="row"><button id="copy">复制全部</button><button id="clear">我已保存，隐藏明码</button></div></div>
+<p id="totals"></p><details><summary>最近 30 个兑换码 · 查看或作废</summary><div id="issued"></div></details></section>
+
 <section><h2>会员管理</h2><form id="search"><input type="search" id="filter" placeholder="搜索用户名" aria-label="搜索用户名"><label><input id="paid" type="checkbox"> 仅有效会员</label><button>查询</button></form>
 <p>手动开通不会发起扣款。续期从当前有效期结束时开始计算。</p>
 <div id="people"></div><div class="row"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></section>
 <section><h2>会员题库</h2><p id="count"></p><form id="upload"><input type="file" accept=".json" id="bank" required><button>导入题库</button></form><small>相同题干自动跳过。请使用站长专属的 JSON 题库文件。</small></section>
 <section><h2>最近的会员操作</h2><div id="logs"></div></section></div></main>
-<script type="module" src="/admin/panel.js"></script></html>
+<script type="module" src="/admin/panel.js?v=9"></script></html>

@@ -8,7 +8,7 @@ const DB={
  prepare(s){
   const st=()=>db.prepare(s)
   let args=[]
-  return {bind(...values){args=values;return this},run:()=>({meta:st().run(...args)}),first:()=>st().get(...args),all:()=>({results:st().all(...args)})}
+  return {bind(...values){args=values;return this},run:async()=>({meta:st().run(...args)}),first:()=>st().get(...args),all:()=>({results:st().all(...args)})}
  },
  batch:items=>items.map(x=>{const r=x.all();return {...r,meta:db.prepare('SELECT changes() AS changes').get()}})
 }
@@ -49,6 +49,38 @@ assert.equal(result.paid,1)
 assert.equal(result.logs.length,1)
 await api('admin/change',{name,until:result.members[0].until,action:'revoke'})
 await api('next',{},403)
+await api('me',{visit:true,first:true})
+await api('me',{visit:true,first:false})
+await api('admin/issue',{days:365,count:1},400)
+const trial=await api('admin/issue',{days:7,count:2})
+const pass=await api('admin/issue',{days:30,count:3})
+const chart=(await api('admin/members')).growth
+assert.equal(chart.week.length,7)
+assert.equal(chart.week.at(-1).visits,2)
+assert.equal(chart.week.at(-1).browsers,1)
+assert.equal(chart.week.at(-1).signups,1)
+assert(!JSON.stringify(chart).includes(pass.codes[0]))
+assert.equal(chart.totals.available,5)
+await api('admin/revoke-code',{id:chart.codes[0].id})
+admin=''
+await api('admin/issue',{days:30,count:1},401)
+await api('redeem',{code:pass.codes[2]},409)
+const gift=await api('redeem',{code:trial.codes[0].toLowerCase()})
+assert.equal(gift.days,7)
+await api('redeem',{code:trial.codes[0]},409)
+await api('redeem',{code:trial.codes[1]},409)
+const full=await api('redeem',{code:pass.codes[0]})
+assert.equal(full.until,gift.until+30*86400000)
+await api('redeem',{code:pass.codes[0]},409)
+db.exec('UPDATE vouchers SET expiry=1 WHERE used IS NULL')
+await api('redeem',{code:pass.codes[1]},409)
+admin=env.ADMIN_KEY
+const updated=await api('admin/members')
+assert.equal(updated.growth.week.at(-1).redeemed,2)
+assert.equal(updated.growth.totals.used,2)
+assert.equal(updated.growth.totals.available,0)
+await api('admin/change',{name,until:full.until,action:'revoke'})
+console.log('PASS redemption, expiry, revocation, replay protection and daily totals')
 await api('admin/change',{name,until:0,action:'grant'})
 admin=''
 for(let i=0;i<12;i++){
@@ -103,7 +135,7 @@ async function headers(body){
 }
 globalThis.fetch=async (url,opts)=>{
  assert.equal(url,'https://api.mch.weixin.qq.com/v3/pay/transactions/native')
- assert.equal(JSON.parse(opts.body).amount.total,1290)
+ assert.equal(JSON.parse(opts.body).amount.total,990)
  const body=JSON.stringify({code_url:'weixin://wxpay/bizpayurl?pr=demo'})
  return new Response(body,{headers:await headers(body)})
 }
@@ -119,12 +151,13 @@ async function notify(total,tamper=false){
  return (await worker.fetch(new Request(origin+'/api/wx/notify',{method:'POST',body:tamper?body+' ':body,headers:await headers(body)}),env)).status
 }
 assert.equal(await notify(1),400)
-assert.equal(await notify(1290,true),400)
+assert.equal(await notify(1290),400)
+assert.equal(await notify(990,true),400)
 assert.equal((await api('me')).until,1)
-assert.equal(await notify(1290),204)
+assert.equal(await notify(990),204)
 const paidUntil=(await api('me')).until
 assert(paidUntil>Date.now()+29*86400000)
-assert.equal(await notify(1290),204)
+assert.equal(await notify(990),204)
 assert.equal((await api('me')).until,paidUntil)
 assert((await api('wx/status',{id:order.id})).paid)
 console.log('PASS mock email and WeChat Pay, server amount, signature, duplicate handling')

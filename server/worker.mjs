@@ -1,3 +1,4 @@
+import {tables,metric,redeem} from './growth.mjs'
 import {notify,payment,configured} from './wechat.mjs'
 import {emailAuth} from './email.mjs'
 import {manage} from './admin.mjs'
@@ -28,6 +29,7 @@ async function api(req,db,url,env){
  const sql=(s,...args)=>args.length?db.prepare(s).bind(...args):db.prepare(s)
  if(!ready){
   await db.batch([
+   ...tables(sql),
    sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
@@ -56,6 +58,7 @@ async function api(req,db,url,env){
   if(register){
    const result=await sql('INSERT OR IGNORE INTO learners(name,credential,session,expires) VALUES(?,?,?,?)',name,credential,session,now+7*day).run()
    if(!result.meta.changes)return error(409,'用户名已被使用，请换一个')
+   await metric(sql,now,'signup').run().catch(()=>{})
    return reply({name,until:0,key},200,cookie(token))
   }
   const user=await sql('UPDATE learners SET session=?,expires=?,ticket=NULL WHERE name=? AND credential=? RETURNING name,until',session,now+7*day,name,credential).first()
@@ -65,12 +68,14 @@ async function api(req,db,url,env){
  const sid=raw?await hash(raw):null
  const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
  if(path.startsWith('/api/email/'))return emailAuth({env,req,path,b,user,sql,db,hash,random,cookie,now,reply,error})
+ if(path==='/api/me'&&b.visit===true)await metric(sql,now,'visit',b.first===true).run().catch(()=>{})
  if(path==='/api/me')return reply({...user,...(configured(env,url.origin)?{wx:true}:{}),...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
  if(path==='/api/logout'){
   if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
   return reply({},200,cookie(''))
  }
  if(!user)return error(401,'请先登录')
+ if(path==='/api/redeem')return redeem({sql,user,b,hash,now,db,reply,error})
  if(path.startsWith('/api/wx/'))return payment({env,user,path,sql,reply,error,b,now,url})
  if(user.until<=now)return error(403,'此功能需要有效会员')
  const {name}=user
@@ -98,6 +103,7 @@ async function api(req,db,url,env){
   const level=correct?Math.min(5,(old?.level||0)+1):0
   const due=now+[600000,day,3*day,7*day,14*day,30*day][level]
   await sql('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?)',name,q,level,due).run()
+  await metric(sql,now,'answer',correct).run().catch(()=>{})
   return reply({correct,term,answer,reason,id:ids[q]||questions[q][6],due})
  }
  return error(404,'未知请求')

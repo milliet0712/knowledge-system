@@ -2,8 +2,8 @@ const $=id=>document.getElementById(id)
 const el=(tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n}
 let key='',offset=0,timer,epoch=0,working=false
 function lock(){
- clearTimeout(timer);key='';epoch++;offset=0
- for(const id of ['stats','people','logs','msg','count'])$(id).replaceChildren()
+ clearCodes();clearTimeout(timer);key='';epoch++;offset=0
+ for(const id of ['stats','people','logs','msg','count','trend','issued','totals'])$(id).replaceChildren()
  $('bank').value=$('key').value=$('filter').value=''
  $('board').hidden=$('leave').hidden=true
  $('gate').hidden=false
@@ -29,7 +29,7 @@ async function load(change){
   $('gate').hidden=true
   $('leave').hidden=$('board').hidden=false
   $('count').textContent='当前共 '+(12+d.extra)+' 题 · 含 '+d.extra+' 道私有题'
-  $('stats').replaceChildren('注册账户',el('strong',d.total),'有效会员',el('strong',d.paid),'非会员',el('strong',d.total-d.paid))
+  renderSummary(d)
   $('people').replaceChildren()
   if(!d.members.length)$('people').append(el('p','暂无匹配用户'))
   for(const {name,until} of d.members){
@@ -43,7 +43,7 @@ async function load(change){
    }
    row.append(who,buttons);$('people').append(row)
   }
-  $('logs').replaceChildren(...d.logs.map(x=>el('p',new Date(x.stamp).toLocaleString('zh-CN')+' · '+x.name+' · '+(x.action==='grant'?'增加 30 天':'取消会员'))))
+  $('logs').replaceChildren(...d.logs.map(x=>el('p',new Date(x.stamp).toLocaleString('zh-CN')+' · '+x.name+' · '+({grant:'增加 30 天',revoke:'取消会员',code7:'兑换 7 天体验',code30:'兑换 30 天会员'}[x.action]||x.action))))
   if(!d.logs.length)$('logs').textContent='暂无操作'
   $('prev').disabled=!offset;$('next').disabled=!d.more;$('page').textContent='第 '+(offset/20+1)+' 页'
   $('msg').textContent=change?'会员状态已更新':''
@@ -68,4 +68,77 @@ $('upload').onsubmit=async e=>{
   await load()
   alert('新增 '+result.added+' 题')
  }catch(e){alert(e.message)}
+}
+
+function clearCodes(){
+ $('codes').value=''
+ $('fresh').hidden=true
+ $('copy').textContent='复制全部'
+}
+$('clear').onclick=clearCodes
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('codes').value);$('copy').textContent='已复制'}
+ catch{$('codes').select();$('copy').textContent='请手动复制选中内容'}
+}
+$('refresh').onclick=()=>load()
+$('generate').onsubmit=async e=>{
+ e.preventDefault()
+ const button=e.currentTarget.querySelector('button')
+ if(button.disabled)return
+ if($('codes').value&&!confirm('上批兑换码将无法再次查看，已保存了吗？'))return
+ button.disabled=true
+ try{
+  const days=Number($('days').value)
+  const {codes,expiry}=await api('issue',{days,count:Number($('quantity').value)})
+  clearCodes()
+  $('codes').value=codes.join('\n')
+  $('codes').rows=Math.min(codes.length,8)
+  $('expiry').textContent=days+' 天 · 请在 '+new Date(expiry).toLocaleString('zh-CN')+' 前兑换。完整码只展示本次，请立即复制保存。'
+  $('fresh').hidden=false
+  await load()
+ }catch(e){alert(e.message)}finally{button.disabled=false}
+}
+function renderSummary(d){
+ const {week,codes,totals,now}=d.growth
+ const last=week[week.length-1]
+ const ratio=r=>r.attempts?Math.round(100*r.correct/r.attempts)+'%':'—'
+ const cards=[['今日访客（估算）',last.browsers],['今日打开',last.visits],['今日注册',last.signups],['今日兑换',last.redeemed],['累计注册',d.total],['有效会员（含体验）',d.paid],['今日进阶答题',last.attempts],['今日正确率',ratio(last)]]
+ $('stats').replaceChildren(...cards.map(([title,value])=>{
+  const card=el('div','')
+  card.append(el('small',title),el('strong',value||0))
+  return card
+ }))
+ const max=Math.max(1,...week.map(r=>r.browsers||0))
+ const table=el('table',''),head=table.createTHead().insertRow(),body=table.createTBody()
+ for(const title of ['日期','访客','打开','注册','兑换','进阶答题','正确率'])head.append(el('th',title))
+ for(const r of week.slice().reverse()){
+  const row=body.insertRow()
+  const values=[r.d.slice(5),r.browsers,r.visits,r.signups,r.redeemed,r.attempts,ratio(r)]
+  values.forEach((v,i)=>{
+   const cell=row.insertCell()
+   cell.textContent=v??'—'
+   if(i===1&&v){cell.className='bar';cell.style.setProperty('--size',100*v/max+'%')}
+  })
+ }
+ $('trend').replaceChildren(table)
+ $('totals').textContent='累计生成 '+totals.issued+' 个 · 可用 '+totals.available+' 个 · 已兑换 '+totals.used+' 个'
+ $('issued').replaceChildren(...codes.map(c=>{
+  const row=el('div','','row spread item')
+  const label=el('div',c.days+' 天 · 尾号 '+c.suffix)
+  const status=c.used?'已兑换 · '+c.owner:c.revoked?'已作废':c.expiry<=now?'已过期':'可用'
+  label.append(el('small',status+' · '+new Date(c.used||c.revoked||c.expiry).toLocaleString('zh-CN')+(status==='可用'?' 到期':'')))
+  row.append(label)
+  if(status==='可用'){
+   const cancel=el('button','作废','danger')
+   cancel.onclick=async()=>{
+    if(!confirm('作废尾号 '+c.suffix+' 的兑换码？此操作无法撤销。'))return
+    try{await api('revoke-code',{id:c.id});const field=$('codes')
+     field.value=field.value.split('\n').filter(code=>!code.endsWith(c.suffix)).join('\n')
+     if(!field.value)clearCodes()
+     await load()}catch(e){alert(e.message)}
+   }
+   row.append(cancel)
+  }
+  return row
+ }))
 }
