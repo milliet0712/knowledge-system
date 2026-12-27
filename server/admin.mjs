@@ -39,7 +39,7 @@ export async function manage({b,path,env,now,hash,sql,reply,error,req,db}){
   const {name,action,until}=b
   if(typeof name!=='string'||!Number.isSafeInteger(until)||!['grant','revoke'].includes(action))return error(400,'参数有误')
   const [change]=await db.batch([
-   sql('UPDATE learners SET until=? WHERE name=? AND until=?',action==='grant'?Math.max(now,until)+30*86400000:0,name,until),
+   sql('UPDATE learners SET until=?,ticket=NULL WHERE name=? AND until=?',action==='grant'?Math.max(now,until)+30*86400000:0,name,until),
    sql('INSERT INTO actions(name,action,stamp) SELECT ?,?,? WHERE changes()=1',name,action,now)
   ])
   return change.meta.changes?reply({ok:true}):error(409,'记录已变化，请刷新后再操作')

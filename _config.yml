@@ -1,0 +1,11 @@
+# Publish only the learning site. Worker and admin are deployed separately.
+exclude:
+  - server
+  - tools
+  - admin
+  - node_modules
+  - dist
+  - README.md
+  - package.json
+  - package-lock.json
+  - wrangler.jsonc

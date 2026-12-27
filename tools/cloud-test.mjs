@@ -85,7 +85,27 @@ await api('admin/change',{name,until:full.until,action:'revoke'})
 console.log('PASS redemption, expiry, revocation, replay protection and daily totals')
 await api('admin/change',{name,until:0,action:'grant'})
 admin=''
+const {questions:pastQuestions}=await import('../js/past-data.js')
+const ids=pastQuestions.slice(0,5).map(q=>q.id)
+const guest=crypto.randomUUID()
+const host='https://milliet0712.github.io'
+await api('guide',{guest,ids:[...ids,'extra']},400,host)
+await api('guide',{guest,ids:['constructor']},400,host)
+for(let n=1;n<=5;n++){
+ const round=await api('guide',{guest,ids},200,host)
+ assert.equal(round.quiz,n)
+ assert.deepEqual(Object.keys(round.data.guides),ids)
+ assert.equal(Object.keys(round.data.hints).length,5)
+}
+assert.equal((await api('guide',{guest,ids},200,host)).data,undefined)
+assert.deepEqual(Object.keys((await api('allowance',{kind:'quiz',ids})).data.guides),ids)
+const beforePractice=Date.now
+let simulatedMinute=beforePractice()
+Date.now=()=>simulatedMinute
+for(let i=0;i<30;i++)await api('next')
+await api('next',{},429)
 for(let i=0;i<500;i++){
+ if(i%20===0)simulatedMinute+=60000
  const q=await api('next')
  assert.equal(q.studied,i)
  assert.equal(q.total,500)
@@ -99,6 +119,8 @@ for(let i=0;i<500;i++){
  assert(a.due>Date.now())
  await api('answer',answer,409)
 }
+Date.now=beforePractice
+db.exec('DELETE FROM limits')
 assert((await api('next',{review:true})).next>Date.now())
 db.exec('UPDATE reviews SET due=0')
 assert.equal((await api('next',{review:true})).due,500)
@@ -200,6 +222,7 @@ for(const [kind,max] of [['review',20],['quiz',5]]){
  }
  assert.equal((await grantTest(kind)).allowed,false)
 }
+assert.equal((await panel('allowance',{kind:'quiz',ids})).data,undefined)
 await panel('allowance',{kind:'bogus'},400)
 const {allowance}=await import('../server/allowance.mjs')
 const clock=(time)=>allowance((q,...args)=>DB.prepare(q).bind(...args),{name:'clock',until:0},Date.parse(time),'review')

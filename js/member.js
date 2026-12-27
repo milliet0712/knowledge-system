@@ -21,14 +21,14 @@ function remember(value){
  try{if(value)sessionStorage.setItem('study-panel',value);else sessionStorage.removeItem('study-panel')}catch{}
  tell('account',{signed:!!value})
 }
-async function quota(kind){
+async function quota(kind,ids){
  const headers={'Content-Type':'application/json'}
  if(embedded){
   if(!token)return null
   headers['X-Study-Panel']='1'
   headers.Authorization='Bearer '+token
  }
- const r=await fetch('/api/allowance',{method:'POST',credentials:embedded?'omit':'same-origin',headers,body:JSON.stringify({kind})})
+ const r=await fetch('/api/allowance',{method:'POST',credentials:embedded?'omit':'same-origin',headers,body:JSON.stringify({kind,ids})})
  if(r.status===401)return null
  if(!r.ok)throw Error('会员服务未连接')
  return r.json()
@@ -200,7 +200,7 @@ if(embedded){
   if(e.data?.type==='open')open()
   if(e.data?.type==='quota'&&['review','quiz','compare'].includes(e.data.kind)){
    const id=e.data.id
-   quota(e.data.kind).then(value=>tell('quota-result',{id,value})).catch(()=>tell('quota-result',{id,failed:true}))
+   quota(e.data.kind,e.data.ids).then(value=>tell('quota-result',{id,value})).catch(()=>tell('quota-result',{id,failed:true}))
   }
   if(e.data?.type==='dismiss')box.close()
   if(e.data?.type==='visit')fetch('/api/me',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json','X-Study-Panel':'1'},body:JSON.stringify({visit:true,first:e.data.first===true})}).then(r=>{if(r.ok)tell('counted')}).catch(()=>{})

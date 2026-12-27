@@ -1,3 +1,4 @@
+import {within,roundData,guestRound} from './protection.mjs'
 import {feedbackTables,submit} from './feedback.mjs'
 import {quotaTable,allowance} from './allowance.mjs'
 import {portal} from './portal.mjs'
@@ -47,6 +48,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
   ready=true
  }
  const now=Date.now(),path=url.pathname
+ if(path==='/api/guide')return guestRound({sql,req,hash,b,now,reply,error})
  if(path==='/api/feedback')return submit({b,req,sql,now,hash,reply,error})
  if(path.startsWith('/api/admin/'))return manage({b,path,env,now,hash,sql,reply,error,req,db})
  const embedded=req.headers.get('X-Study-Panel')==='1'
@@ -86,12 +88,21 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
  if(!user)return error(401,'请先登录')
  if(path==='/api/allowance'){
   if(!['status','review','quiz','compare'].includes(b.kind))return error(400,'未知练习类型')
+  if(b.ids!==undefined){
+   const data=b.kind==='quiz'&&roundData(b.ids)
+   if(!data)return error(400,'本轮题目无效')
+   if(!await within(sql,hash,now,'guides:'+user.name,20))return error(429,'取题太快，请稍后重试')
+   const state=await allowance(sql,user,now,b.kind)
+   return reply(state.allowed?{...state,data}:state)
+  }
   return reply(await allowance(sql,user,now,b.kind))
  }
  if(path==='/api/redeem')return redeem({sql,user,b,hash,now,db,reply,error})
  if(path.startsWith('/api/wx/'))return payment({env,user,path,sql,reply,error,b,now,url})
  if(user.until<=now)return error(403,'此功能需要有效会员')
  const {name}=user
+ if(!['/api/next','/api/answer'].includes(path))return error(404,'未知请求')
+ if(!await within(sql,hash,now,path+':'+name,path==='/api/next'?30:60))return error(429,'请求过于频繁，请一分钟后继续。会员没有每日题量限制。')
  const extra=(await sql('SELECT content FROM cases ORDER BY rowid').all()).results.map(r=>JSON.parse(r.content))
  const questions=bank(extra,(await sql('SELECT original FROM bank_editions WHERE version=1').first()).original)
  if(path==='/api/next'){
@@ -106,7 +117,8 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
   const prompt=questions.get(q)[1],options=questions.get(q).slice(2,5)
   for(let i=2;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]]}
   const ticket=random()
-  await sql('UPDATE learners SET q=?,ticket=?,deadline=? WHERE session=?',q,ticket,now+900000,sid).run()
+  const issued=await sql('UPDATE learners SET q=?,ticket=?,deadline=? WHERE session=? AND until>? AND expires>? RETURNING q',q,ticket,now+900000,sid,now,now).first()
+  if(!issued)return error(403,'登录或会员状态已变化，请重新进入账户')
   return reply({ticket,prompt,options,due:due.length,studied:pool.length-unseen.length,total:pool.length,source:sourceOf(q,questions.get(q))})
  }
  if(path==='/api/answer'){
@@ -126,11 +138,11 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url)
- if(url.pathname==='/api/feedback'&&req.headers.get('origin')==='https://milliet0712.github.io'){
+ if(['/api/feedback','/api/guide'].includes(url.pathname)&&req.headers.get('origin')==='https://milliet0712.github.io'){
   const origin='https://milliet0712.github.io'
   const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin','Cache-Control':'no-store'}
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers})
-  const res=await api(req,env.DB,url,env,origin).catch(()=>error(503,'反馈服务暂时不可用，请稍后重试'))
+  const res=await api(req,env.DB,url,env,origin).catch(()=>error(503,'服务暂时不可用，请稍后重试'))
   return new Response(res.body,{status:res.status,headers:{...headers,'Content-Type':'application/json'}})
  }
  if(url.pathname==='/api/portal'&&req.method==='GET')return portal()
