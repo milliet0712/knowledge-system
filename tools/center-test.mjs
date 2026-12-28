@@ -3,6 +3,14 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const {window:w}=new JSDOM(readFileSync(new URL('../index.html',import.meta.url),'utf8'),{url:'https://example.test/',pretendToBeVisual:true})
 for(const k of ['document','history','location','localStorage','requestAnimationFrame','Node','HTMLElement','Event','window','getComputedStyle'])globalThis[k]=w[k]
+import {roundData} from '../server/protection.mjs'
+let calls=0
+globalThis.fetch=async (url,opts)=>{
+ assert.equal(url,'/api/guide')
+ const {ids}=JSON.parse(opts.body)
+ calls++
+ return Response.json({allowed:true,data:roundData(ids)})
+}
 w.scrollTo=()=>{}
 w.Element.prototype.scrollIntoView=()=>{}
 const pause=()=>new Promise(r=>setTimeout(r,60))

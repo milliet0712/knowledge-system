@@ -3,6 +3,14 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const {window:w}=new JSDOM(readFileSync(new URL('../index.html',import.meta.url),'utf8'),{url:'https://example.test/',pretendToBeVisual:true})
 for(const k of ['document','history','location','localStorage','requestAnimationFrame','Node','HTMLElement','Event','window','getComputedStyle'])globalThis[k]=w[k]
+import {roundData} from '../server/protection.mjs'
+let calls=0
+globalThis.fetch=async (url,opts)=>{
+ assert.equal(url,'/api/guide')
+ const {ids}=JSON.parse(opts.body)
+ calls++
+ return Response.json({allowed:true,data:roundData(ids)})
+}
 w.scrollTo=()=>{}
 w.Element.prototype.scrollIntoView=()=>{}
 const pause=()=>new Promise(r=>setTimeout(r,60))
@@ -15,12 +23,15 @@ async function visit(hash,match){
 }
 import {questions,papers,fields} from '../js/past-data.js'
 import {answerGuide} from '../js/past.js'
-import * as resources from '../js/past-guides.js'
+import * as resources from '../server/guide-data.mjs'
 assert.deepEqual(Object.keys(resources.guides).sort(),questions.map(x=>x.id).sort())
 for(const x of questions){
- const panel=answerGuide(x,resources)
+ assert(!Object.hasOwn(x,'hint'))
+ const single=roundData([x.id])
+ assert.deepEqual(Object.keys(single.guides),[x.id])
+ const panel=answerGuide(x,single)
  assert.equal(panel.querySelectorAll('input').length,2)
- assert(panel.textContent.includes(x.hint)&&!panel.textContent.includes('undefined'))
+ assert(panel.textContent.includes(resources.hints[x.id])&&!panel.textContent.includes('undefined'))
  const refs=panel.querySelectorAll('li a')
  assert(refs.length,x.id)
  for(const a of refs)assert.equal(new URL(a.href).protocol,'https:')
@@ -28,7 +39,7 @@ for(const x of questions){
 assert.equal(new Set(questions.map(x=>x.id)).size,questions.length)
 assert.equal(new Set(questions.map(x=>x.paper.url)).size,Object.keys(papers).length)
 for(const x of questions){
- assert(fields[x.branch]&&x.hint&&x.num&&x.prompt&&x.paper.school&&x.paper.subject,x.id)
+ assert(fields[x.branch]&&resources.hints[x.id]&&x.num&&x.prompt&&x.paper.school&&x.paper.subject,x.id)
  assert.match(x.paper.year,/^20\d\d$/)
  assert.match(x.paper.url,/^https:\/\/[^/]+\.edu\.(cn|tw)\//)
 }
@@ -59,6 +70,7 @@ for(let i=0;i<5;i++){
  assert(root.textContent.includes('剩余 4 / 5'))
  await click(i?'已掌握':'待重练')
 }
+assert.equal(calls,1)
 assert(root.textContent.includes('掌握 4 / 5'))
 await click('继续选题')
 assert(root.textContent.includes('待重练'))

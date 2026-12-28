@@ -30,27 +30,51 @@ export function promptFor(kind,failed=false){
   h('p',{class:'subtle'},failed?'请检查网络后重试，其他免费内容仍可浏览。':(kind==='compare'?'可继续免费对比两条。':'北京时间零点恢复免费次数。')+'会员可同时对比 5 条，复习和自测不限次数。'),
   h('button',{class:'go',onclick:()=>document.querySelector('[data-member-entry]')?.click()},account?'查看会员权益':'登录或查看会员权益'))
 }
-export async function consume(kind){
+export async function consume(kind,ids){
  if(account&&remote){
   const current=revision
   try{
-   const state=await remote(kind)
+   const state=await remote(kind,ids)
    if(current!==revision)return 'error'
    if(!state){updateAccess(null);return 'error'}
-   updateAccess(state)
-   return state.allowed?'ok':'limit'
+   const {data,...status}=state
+   updateAccess(status)
+   if(!status.allowed)return 'limit'
+   return ids?(data||'error'):'ok'
   }catch{return 'error'}
  }
- const spend=()=>{
+ const spend=async()=>{
   if(account)return 'error'
   if(kind==='compare')return 'limit'
   const v=guest()
   if(v[kind]>=limits[kind])return 'limit'
-  v[kind]++
+  let round
+  if(ids){
+   try{
+    if(!v.guest){
+     v.guest=crypto.randomUUID()
+     memory=v
+     try{localStorage.setItem(guestKey,JSON.stringify(v))}catch{}
+    }
+    const host=location.origin==='https://milliet0712.github.io'?'https://zhiyu-study.milliet073.workers.dev':''
+    const controller=new AbortController()
+    const timer=setTimeout(()=>controller.abort(),15000)
+    let res
+    try{
+     res=await fetch(host+'/api/guide',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal,
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({guest:v.guest,ids})})
+    }finally{clearTimeout(timer)}
+    if(!res.ok)return res.status===429?'busy':'error'
+    round=await res.json()
+    if(account||studyDate()!==v.d)return 'error'
+    if(round.allowed&&!round.data?.guides)return 'error'
+   }catch{return 'error'}
+  }
+  v[kind]=Math.max(v[kind]+1,round?.quiz||0)
   memory=v
   try{localStorage.setItem(guestKey,JSON.stringify(v))}catch{}
   updateAccess(null)
-  return 'ok'
+  return ids?(round.allowed?round.data:'limit'):'ok'
  }
  if(!window.navigator.locks)return spend()
  try{return await window.navigator.locks.request(guestKey,spend)}catch{return spend()}

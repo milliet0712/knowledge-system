@@ -21,7 +21,7 @@ function source(q){
  return box('pastSource',h('span',{},school+' · '+year+' 年'+(extension?'（'+(Number(year)-1911)+' 学年度）':'')+' · '+subject+' · 题号 '+q.num),
  h('a',{href:url+(page?'#page='+page:''),target:'_blank',rel:'noopener noreferrer',class:'txtLink'},'校方原卷 ↗'))
 }
-export function answerGuide(q,{guides,locations,works}){
+export function answerGuide(q,{guides,locations,works,hints}){
  const [keys,analysis,first,second,caveat]=guides[q.id]
  const bibliography=keys.map(k=>{
   const [id,section,pdfPage]=locations[k]
@@ -33,7 +33,7 @@ export function answerGuide(q,{guides,locations,works}){
  })
  return h('section',{class:'pastGuide','aria-label':'参考答案与依据'},
   h('h3',{},'参考答案'),note('知语 · AI 辅助编写。未采用院校标准答案或官方评分细则。'),
-  h('p',{},q.hint),h('p',{},analysis),
+  h('p',{},hints[q.id]),h('p',{},analysis),
   caveat?box('pastCaveat',h('strong',{},'分析口径'),h('p',{},caveat)):null,
   h('h3',{},'建议采分点'),note('勾选自己答到的内容，再决定是否需要重练。'),
   ...[first,second].map(point=>h('label',{class:'pastCheck'},h('input',{type:'checkbox'}),point)),
@@ -95,7 +95,7 @@ export function past(root,params){
  }
  function browse(){
   panel.replaceChildren(link('← 全部分支',url,'txtLink'),h('h1',{},fields[branch]),meter('quiz'),info,
-   note('每轮最多 5 题，首次查看要点计 1 轮，与随堂自测共用额度。自评进度保存在本浏览器。'),
+   note('每轮最多 5 题，首次联网查看要点计 1 轮，与随堂自测共用额度。仅提交本轮题号和额度核验信息，草稿与自评留在本浏览器。'),
    box('pastFilters',school,year,state,search),list)
   filter()
  }
@@ -103,7 +103,7 @@ export function past(root,params){
  function top(){panel.scrollIntoView({block:'start'})}
  function back(){browse();top()}
  function start(batch){
-  let index=0,paid=false
+  let index=0,guide
   const missed=[]
   function render(){
    const q=batch[index]
@@ -120,19 +120,16 @@ export function past(root,params){
    const reveal=button('查看作答要点与出处',async()=>{
     if(reveal.disabled)return
     reveal.disabled=true
-    let guide
-    try{
-     guide=await import('./past-guides.js')
-    }catch{
-     feedback.replaceChildren(note('参考资料加载失败，本次未扣次数。请联网重试或刷新页面。'))
-     reveal.disabled=false
-     return
-    }
-    if(!reveal.isConnected)return
-    if(!paid){
-     const result=await consume('quiz')
-     if(result!=='ok'){feedback.replaceChildren(promptFor('quiz',result==='error'));reveal.disabled=false;return}
-     paid=true
+    if(!guide){
+     feedback.replaceChildren(note('正在读取本轮解析…'))
+     const result=await consume('quiz',batch.map(x=>x.id))
+     if(!reveal.isConnected)return
+     if(typeof result==='string'){
+      feedback.replaceChildren(result==='limit'?promptFor('quiz'):note(result==='busy'?'取题较快，请稍后重试。':'暂时无法获取解析。请检查网络后重试，草稿还在，也可以先查看校方原卷。'))
+      reveal.disabled=false
+      return
+     }
+     guide=result
     }
     reveal.remove()
     feedback.replaceChildren(answerGuide(q,guide),row(button('待重练',()=>grade(false)),button('已掌握',()=>grade(true),'go')))

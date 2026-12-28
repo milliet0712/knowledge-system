@@ -8,7 +8,7 @@ function setup(){
  document.querySelector('.top-actions').prepend(label)
  let serial=0
  const requests=new Map()
- configureAccess(kind=>new Promise((resolve,reject)=>{
+ configureAccess((kind,ids)=>new Promise((resolve,reject)=>{
   const id=++serial
   const timeout=setTimeout(()=>{requests.delete(id);reject()},12000)
   requests.set(id,data=>{
@@ -17,7 +17,7 @@ function setup(){
    if(data.failed)reject()
    else resolve(data.value)
   })
-  send('quota',{kind,id})
+  send('quota',{kind,id,ids})
  }))
  const status=h('div',{role:'status',style:'padding:24px'})
  const close=h('button',{type:'button',class:'lightBtn',onclick:()=>box.close()},'关闭')

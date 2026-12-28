@@ -57,9 +57,10 @@ function saveFile(filename,content,type='text/plain'){
  const url=URL.createObjectURL(new Blob([content],{type})),a=h('a',{href:url,download:filename})
  a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
+const studySource=e=>'知语 · https://milliet0712.github.io/knowledge-system/#/e/'+encodeURIComponent(e.id)
 function exportDeck(es){
  const cell=x=>clean(x).replace(/[\r\n\t]+/g,' ').replace(/^[=+@-]/,"'$&")
- saveFile('知语-记忆卡.tsv',es.map(e=>[e.name,[e.aliases.join(' / '),e.summary].join(' · ')].map(cell).join('\t')).join('\n'),'text/tab-separated-values')
+ saveFile('知语-记忆卡.tsv',es.map(e=>[e.name,[e.aliases.join(' / '),e.summary,studySource(e)].join(' · ')].map(cell).join('\t')).join('\n'),'text/tab-separated-values')
 }
 async function share(){
  try{await navigator.clipboard.writeText(location.href);toast('链接已复制')}catch{prompt('复制下方链接',location.href)}
@@ -125,6 +126,7 @@ function picture(es){
  print('知语    /    语言学知识体系',98,34,'#284ed0')
  let y=150
  sets.forEach(([a,b],i)=>{print(es[i].type,y+=42,26,'#4061af');a.forEach(x=>print(x,y+=60,48,'#142955'));b.forEach(x=>print(x,y+=51,32,'#364665'));y+=58})
+ print('milliet0712.github.io/knowledge-system/',canvas.height-32,24,'#4061af')
  canvas.toBlob(blob=>saveFile('知语-知识卡.png',blob))
 }
 export function detailTools(root,e){
@@ -171,7 +173,7 @@ export function compare(root,params,verified=false){
  ['相互关系',e=>related(e).filter(x=>es.includes(x.other)).map(x=>x.label+' · '+x.other.name).join('；')]]
  const rows=columns.map(([k,f])=>[k,...es.map(f)]).filter(r=>r.slice(1).some(Boolean))
  root.append(div('scrollTable',h('table',{class:'cmp'},h('thead',{},h('tr',{},h('th',{},'比较维度'),...es.map(e=>h('th',{},link(e.name,href(e.id),'txtLink'))))),h('tbody',{},...rows.map(r=>h('tr',{},...r.map(x=>h('td',{},x||'—'))))))),
- row(btn('加入复习',()=>stash(es),'go'),btn('复制链接',share),btn('保存摘要图',()=>picture(es)),btn('打印 / PDF',()=>window.print()),btn('导出表格',()=>saveFile('理论对比.tsv','\ufeff'+[['维度',...es.map(e=>e.name)],...rows].map(r=>r.join('\t')).join('\n')))))
+ row(btn('加入复习',()=>stash(es),'go'),btn('复制链接',share),btn('保存摘要图',()=>picture(es)),btn('打印 / PDF',()=>window.print()),btn('导出表格',()=>saveFile('理论对比.tsv','\ufeff'+[['维度',...es.map(e=>e.name)],...rows,['来源',...es.map(studySource)]].map(r=>r.join('\t')).join('\n')))))
 }
 
 function collection(root,es){
