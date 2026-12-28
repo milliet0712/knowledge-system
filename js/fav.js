@@ -2,6 +2,7 @@
 // 每台设备、每个浏览器各存各的，所以「我的收藏」是每个人自己的记录。
 // 与知识库数据（IndexedDB）分开存：恢复初始数据、重新发布都不会动到收藏。
 
+import {signedIn,requireLogin} from './access.js'
 const KEY = 'kb-favorites';
 
 let mem = null; // localStorage 不可用时退回内存
@@ -30,10 +31,11 @@ function write() {
 }
 
 export function isFav(id) {
-  return read().has(id);
+  return signedIn()&&read().has(id);
 }
 
 export function toggleFav(id) {
+  if(!requireLogin())return false;
   const m = read();
   if (m.has(id)) m.delete(id);
   else m.set(id, Date.now());
@@ -42,7 +44,7 @@ export function toggleFav(id) {
 }
 
 export function favCount() {
-  return read().size;
+  return signedIn()?read().size:0;
 }
 
 // 按收藏时间倒序（最近收藏的在前）

@@ -5,12 +5,13 @@ const {window:w}=new JSDOM(readFileSync(new URL('../index.html',import.meta.url)
 for(const k of ['document','history','location','localStorage','requestAnimationFrame','Node','HTMLElement','Event','window','getComputedStyle'])globalThis[k]=w[k]
 import {roundData} from '../server/protection.mjs'
 let calls=0
-globalThis.fetch=async (url,opts)=>{
- assert.equal(url,'/api/guide')
- const {ids}=JSON.parse(opts.body)
- calls++
- return Response.json({allowed:true,data:roundData(ids)})
-}
+import {configureAccess,updateAccess} from '../js/access.js'
+import {studyDate as currentDay} from '../js/limits.js'
+updateAccess({until:0})
+configureAccess(async(kind,ids)=>{
+ if(ids)calls++
+ return {until:0,d:currentDay(),quiz:Math.min(calls,5),allowed:calls<=5,data:ids&&calls<=5?roundData(ids):undefined}
+})
 w.scrollTo=()=>{}
 w.Element.prototype.scrollIntoView=()=>{}
 const pause=()=>new Promise(r=>setTimeout(r,60))

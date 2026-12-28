@@ -22,6 +22,7 @@ function remember(value){
  tell('account',{signed:!!value})
 }
 async function quota(kind,ids){
+ const requestSequence=sequence
  const headers={'Content-Type':'application/json'}
  if(embedded){
   if(!token)return null
@@ -29,7 +30,8 @@ async function quota(kind,ids){
   headers.Authorization='Bearer '+token
  }
  const r=await fetch('/api/allowance',{method:'POST',credentials:embedded?'omit':'same-origin',headers,body:JSON.stringify({kind,ids})})
- if(r.status===401)return null
+ if(requestSequence!==sequence)throw Error('账户状态已更新')
+ if(r.status===401){if(embedded)remember('');label.textContent='登录';publish(null);return null}
  if(!r.ok)throw Error('会员服务未连接')
  return r.json()
 }
@@ -45,11 +47,17 @@ async function syncAccess(user){
  try{
   const value=await quota('status')
   if(sequence!==id)return
-  if(!value&&embedded)remember('')
+  if(!value){
+   if(embedded)remember('')
+   label.textContent='登录'
+  }
   publish(value)
  }catch{}
 }
 if(!embedded&&cloud)configureAccess(quota)
+if(cloud)document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&!active&&(embedded?token:label.textContent==='账户'))syncAccess()
+})
 function registered(user){
  if(!user.key)return setTimeout(()=>call('me',{catalog:true},home),0)
  label.textContent='账户'

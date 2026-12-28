@@ -1,6 +1,6 @@
 import {applicationTables,apply,latest} from './applications.mjs'
 import {privateOffset,studioSchema} from './studio.mjs'
-import {within,roundData,guestRound} from './protection.mjs'
+import {within,roundData} from './protection.mjs'
 import {feedbackTables,submit} from './feedback.mjs'
 import {quotaTable,allowance} from './allowance.mjs'
 import {portal} from './portal.mjs'
@@ -52,7 +52,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
   ready=true
  }
  const now=Date.now(),path=url.pathname
- if(path==='/api/guide')return guestRound({sql,req,hash,b,now,reply,error})
+ if(path==='/api/guide')return error(401,'请刷新页面并登录后使用真题自测')
  if(path==='/api/feedback')return submit({b,req,sql,now,hash,reply,error})
  if(path.startsWith('/api/admin/'))return manage({b,path,env,now,hash,sql,reply,error,req,db})
  const embedded=req.headers.get('X-Study-Panel')==='1'

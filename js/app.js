@@ -1,5 +1,6 @@
 // 入口：路由 + 导航 + 启动
 import { h, toast } from './ui.js';
+import {signedIn,loginPanel} from './access.js'
 import { CONFIG } from './config.js';
 import { init, subscribe, store } from './store.js';
 import { renderHome, renderList } from './views/home.js';
@@ -50,7 +51,13 @@ function route() {
   let active = 'home';
   view.innerHTML = '';
 
-  if(pages.has(seg[0])){active=seg[0];pages.get(active)(view,params)} else if (seg[0] === 'e' && seg[1]) {
+  const tab=TABS.find(t=>t.id===seg[0])
+  const restricted=['compare','quiz','center','notes','fav'].includes(seg[0])||
+    (seg[0]==='study'&&(!params.has('topic')||params.has('due')))
+  if(restricted&&!signedIn()){
+    active=tab.id
+    view.append(loginPanel(tab.label))
+  } else if(pages.has(seg[0])){active=seg[0];pages.get(active)(view,params)} else if (seg[0] === 'e' && seg[1]) {
     renderDetail(view, decodeURIComponent(seg[1]));
     active = 'list';
   } else if (seg[0] === 'list') {
@@ -160,6 +167,6 @@ function boot() {
 
 boot();
 
-window.addEventListener('study-access',()=>{
- if(store.ready&&['/compare','/center'].includes(parseHash().path))route()
+window.addEventListener('study-access',event=>{
+ if(store.ready&&(event.detail?.sessionChanged||['/compare','/center'].includes(parseHash().path)))route()
 })

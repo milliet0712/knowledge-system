@@ -1,25 +1,35 @@
 import {limits,studyDate} from './limits.js'
 import {h} from './ui.js'
-const guestKey='zhiyu-daily-practice'
-let memory={},account=null,remote=null,revision=0
-function guest(){
- let v=memory
- try{v=JSON.parse(localStorage.getItem(guestKey))||v}catch{}
- return v.d===studyDate()?v:{d:studyDate(),review:0,quiz:0}
+let account=null,remote=null,revision=0
+export const signedIn=()=>!!account
+export function requireLogin(){
+ if(account)return true
+ document.querySelector('[data-member-entry]')?.click()
+ return false
+}
+export function loginPanel(title){
+ return h('section',{class:'card',role:'status'},
+  h('h1',{},title),h('h2',{},'登录后即可使用'),
+  h('p',{},'免费账户可保存笔记和收藏、同时对比 2 条知识，每天复习 20 张卡片、自测 5 轮。'),
+  h('p',{class:'subtle'},'登录后会自动返回这里。笔记、收藏和学习记录保存在当前浏览器。'),
+  h('div',{class:'actions'},h('button',{class:'go',onclick:requireLogin},'登录 / 免费注册'),
+   h('a',{class:'lightBtn',href:'#/list'},'浏览百科'),h('a',{class:'lightBtn',href:'#/topics'},'阅读专题')))
 }
 export function configureAccess(request){remote=request}
 export function updateAccess(value){
- const changed=!!account!==!!value||account?.until!==value?.until
+ const sessionChanged=!!account!==!!value
+ const changed=sessionChanged||account?.until!==value?.until
  if(changed)revision++
  account=value
  for(const node of document.querySelectorAll('[data-allowance]'))node.textContent=description(node.dataset.allowance)
- if(changed)window.dispatchEvent(new window.Event('study-access'))
+ if(changed)window.dispatchEvent(new window.CustomEvent('study-access',{detail:{sessionChanged}}))
 }
 export const isMember=()=>account?.until>Date.now()
 function description(kind){
  const label=kind==='review'?'复习':'自测',unit=kind==='review'?'张':'轮'
  if(isMember())return '会员 · '+label+'不限次数'
- const status=account||guest()
+ if(!account)return '登录后开始'+label
+ const status=account
  const used=status.d===studyDate()?status[kind]||0:0
  return '今日'+label+'剩余 '+Math.max(0,limits[kind]-used)+' / '+limits[kind]+' '+unit+' · 北京时间零点重置'
 }
@@ -43,39 +53,5 @@ export async function consume(kind,ids){
    return ids?(data||'error'):'ok'
   }catch{return 'error'}
  }
- const spend=async()=>{
-  if(account)return 'error'
-  if(kind==='compare')return 'limit'
-  const v=guest()
-  if(v[kind]>=limits[kind])return 'limit'
-  let round
-  if(ids){
-   try{
-    if(!v.guest){
-     v.guest=crypto.randomUUID()
-     memory=v
-     try{localStorage.setItem(guestKey,JSON.stringify(v))}catch{}
-    }
-    const host=location.origin==='https://milliet0712.github.io'?'https://zhiyu-study.milliet073.workers.dev':''
-    const controller=new AbortController()
-    const timer=setTimeout(()=>controller.abort(),15000)
-    let res
-    try{
-     res=await fetch(host+'/api/guide',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal,
-      headers:{'Content-Type':'application/json'},body:JSON.stringify({guest:v.guest,ids})})
-    }finally{clearTimeout(timer)}
-    if(!res.ok)return res.status===429?'busy':'error'
-    round=await res.json()
-    if(account||studyDate()!==v.d)return 'error'
-    if(round.allowed&&!round.data?.guides)return 'error'
-   }catch{return 'error'}
-  }
-  v[kind]=Math.max(v[kind]+1,round?.quiz||0)
-  memory=v
-  try{localStorage.setItem(guestKey,JSON.stringify(v))}catch{}
-  updateAccess(null)
-  return ids?(round.allowed?round.data:'limit'):'ok'
- }
- if(!window.navigator.locks)return spend()
- try{return await window.navigator.locks.request(guestKey,spend)}catch{return spend()}
+ return 'error'
 }

@@ -25,6 +25,8 @@ async function api(path,data={},status=200,from=origin){
  return r.json()
 }
 assert.deepEqual((await api('me',{catalog:true})).catalog,{total:500,imported:0,exam:40})
+for(const kind of ['status','quiz','review','compare'])await api('allowance',{kind},401)
+await api('allowance',{kind:'quiz',ids:['test']},401)
 const name='learner'
 await api('register',{name},403,'https://invalid.test')
 const {key}=await api('register',{name})
@@ -89,15 +91,8 @@ const {questions:pastQuestions}=await import('../js/past-data.js')
 const ids=pastQuestions.slice(0,5).map(q=>q.id)
 const guest=crypto.randomUUID()
 const host='https://milliet0712.github.io'
-await api('guide',{guest,ids:[...ids,'extra']},400,host)
-await api('guide',{guest,ids:['constructor']},400,host)
-for(let n=1;n<=5;n++){
- const round=await api('guide',{guest,ids},200,host)
- assert.equal(round.quiz,n)
- assert.deepEqual(Object.keys(round.data.guides),ids)
- assert.equal(Object.keys(round.data.hints).length,5)
-}
-assert.equal((await api('guide',{guest,ids},200,host)).data,undefined)
+await api('guide',{guest,ids},401,host)
+await api('allowance',{kind:'quiz',ids:['constructor']},400)
 assert.deepEqual(Object.keys((await api('allowance',{kind:'quiz',ids})).data.guides),ids)
 const beforePractice=Date.now
 let simulatedMinute=beforePractice()

@@ -1,7 +1,7 @@
 import {recordAttempt,remember} from './progress.js'
 import {learningCenter} from './center.js'
 import {past,pastIntro} from './past.js'
-import {meter,promptFor,isMember,consume} from './access.js'
+import {signedIn,requireLogin,loginPanel,meter,promptFor,isMember,consume} from './access.js'
 import {studyDate as today} from './limits.js'
 import {h,toast} from './ui.js'
 import {store,getEntry,relationsOf} from './store.js'
@@ -49,6 +49,7 @@ export function catalog(root,params){
  draw()
 }
 function stash(es){
+ if(!requireLogin())return
  let count=0
  for(const e of es)if(!data.cards[e.id]){data.cards[e.id]={due:0,count:0};count++}
  save();toast(count?'新增 '+count+' 张复习卡':'已在复习计划中')
@@ -59,6 +60,7 @@ function saveFile(filename,content,type='text/plain'){
 }
 const studySource=e=>'知语 · https://milliet0712.github.io/knowledge-system/#/e/'+encodeURIComponent(e.id)
 function exportDeck(es){
+ if(!requireLogin())return
  const cell=x=>clean(x).replace(/[\r\n\t]+/g,' ').replace(/^[=+@-]/,"'$&")
  saveFile('知语-记忆卡.tsv',es.map(e=>[e.name,[e.aliases.join(' / '),e.summary,studySource(e)].join(' · ')].map(cell).join('\t')).join('\n'),'text/tab-separated-values')
 }
@@ -96,13 +98,13 @@ export function dashboard(root){
   location.hash=pair.length>=2?compareURL(pair):'#/list?q='+encodeURIComponent(q)
  }
  const form=h('form',{class:'atlasSearch',onsubmit:ev=>{ev.preventDefault();go(input.value)}},input,h('button',{class:'go'},'搜索'))
- const tasks=due().length
+ const tasks=signedIn()?due().length:0
  root.append(div('cover',div('intro',div('eyebrow','LINGUISTICS   /   知识图谱'),title('探索语言学的脉络'),
  sub(store.entries.length+' 个知识条目，'+store.edges.length.toLocaleString()+' 条关联。从一个问题开始，串起理论与学者。'),
  form,row(...['二语习得','乔姆斯基','i+1','语义学和语用学的区别'].map(q=>btn(q,()=>go(q),'keyword')))),art()),
  heading('学习工作台',link('个人学习中心 →','#/center','txtLink')),
  div('tri',...[
- ['▤','今日复习',tasks?tasks+' 张到期 · 今日已练 '+(data.days[today()]||0)+' 次':data.days[today()]?'今日已练 '+data.days[today()]+' 次':'选一个专题，开始记忆','#/study'],
+ ['▤','今日复习',!signedIn()?'登录后每天免费复习 20 张':tasks?tasks+' 张到期 · 今日已练 '+(data.days[today()]||0)+' 次':data.days[today()]?'今日已练 '+data.days[today()]+' 次':'选一个专题，开始记忆','#/study'],
  ['◫','理论对比','从不同角度并排读懂理论','#/compare'],
  ['✓','快速自测','用 5 道题检查掌握情况','#/quiz']
  ].map(([i,a,b,url],n)=>h('a',{class:'work c'+n,href:url},div('glyph',i),div('',h('strong',{},a),sub(b))))),
@@ -130,12 +132,12 @@ function picture(es){
  canvas.toBlob(blob=>saveFile('知语-知识卡.png',blob))
 }
 export function detailTools(root,e){
- remember(e.id)
+ if(signedIn())remember(e.id)
  const note=h('textarea',{class:'input',rows:4,placeholder:'写下例句、疑问或阅读出处…','aria-label':'个人笔记'})
- note.value=data.notes[e.id]||''
- root.append(div('tools',row(btn('参考文献',()=>document.getElementById('references')?.scrollIntoView({block:'start'})),btn(data.cards[e.id]?'查看复习计划':'加入复习',()=>{stash([e]);location.hash='#/study'},'go'),
- link('加入对比',compareURL([e])),btn('反馈纠错',()=>{const box=document.getElementById('feedback');if(box){box.open=true;box.scrollIntoView({block:'start'});box.querySelector('select').focus({preventScroll:true})}}),btn('保存图片',()=>picture([e])),btn('复制链接',share),btn('打印 / PDF',()=>window.print())),
- h('details',{},h('summary',{},note.value?'查看我的笔记':'写笔记'),note,btn('保存笔记',()=>{data.notes[e.id]=note.value.trim();save();toast('笔记已更新')}))))
+ note.value=signedIn()?data.notes[e.id]||'':''
+ root.append(div('tools',row(btn('参考文献',()=>document.getElementById('references')?.scrollIntoView({block:'start'})),btn(signedIn()&&data.cards[e.id]?'查看复习计划':'加入复习',()=>{if(!requireLogin())return;stash([e]);location.hash='#/study'},'go'),
+ link('加入对比',compareURL([e])),btn('反馈纠错',()=>{const box=document.getElementById('feedback');if(box){box.open=true;box.scrollIntoView({block:'start'});box.querySelector('select').focus({preventScroll:true})}}),btn('保存图片',()=>requireLogin()&&picture([e])),btn('复制链接',share),btn('打印 / PDF',()=>requireLogin()&&window.print())),
+ !signedIn()?btn('登录写笔记',requireLogin):h('details',{},h('summary',{},note.value?'查看我的笔记':'写笔记'),note,btn('保存笔记',()=>{data.notes[e.id]=note.value.trim();save();toast('笔记已更新')}))))
 }
 export function compare(root,params,verified=false){
  const es=params.has('ids')?[...new Set(params.get('ids').split(','))].map(getEntry).filter(Boolean).slice(0,5):byNames(trio).slice(0,2)
@@ -173,25 +175,26 @@ export function compare(root,params,verified=false){
  ['相互关系',e=>related(e).filter(x=>es.includes(x.other)).map(x=>x.label+' · '+x.other.name).join('；')]]
  const rows=columns.map(([k,f])=>[k,...es.map(f)]).filter(r=>r.slice(1).some(Boolean))
  root.append(div('scrollTable',h('table',{class:'cmp'},h('thead',{},h('tr',{},h('th',{},'比较维度'),...es.map(e=>h('th',{},link(e.name,href(e.id),'txtLink'))))),h('tbody',{},...rows.map(r=>h('tr',{},...r.map(x=>h('td',{},x||'—'))))))),
- row(btn('加入复习',()=>stash(es),'go'),btn('复制链接',share),btn('保存摘要图',()=>picture(es)),btn('打印 / PDF',()=>window.print()),btn('导出表格',()=>saveFile('理论对比.tsv','\ufeff'+[['维度',...es.map(e=>e.name)],...rows,['来源',...es.map(studySource)]].map(r=>r.join('\t')).join('\n')))))
+ row(btn('加入复习',()=>stash(es),'go'),btn('复制链接',share),btn('保存摘要图',()=>picture(es)),btn('打印 / PDF',()=>requireLogin()&&window.print()),btn('导出表格',()=>saveFile('理论对比.tsv','\ufeff'+[['维度',...es.map(e=>e.name)],...rows,['来源',...es.map(studySource)]].map(r=>r.join('\t')).join('\n')))))
 }
 
 function collection(root,es){
  if(!es.length){root.append(sub('还没有条目，可从百科详情页添加。'));return}
- root.append(row(btn('全部加入复习',()=>stash(es),'go'),btn('立即练习',()=>train(root,es)),btn('导出 Anki TSV',()=>exportDeck(es)),btn('打印 / PDF',()=>window.print())),
+ root.append(row(btn('全部加入复习',()=>stash(es),'go'),btn('立即练习',()=>train(root,es)),btn('导出 Anki TSV',()=>exportDeck(es)),btn('打印 / PDF',()=>requireLogin()&&window.print())),
  ...es.map(e=>entryRow(e)))
 }
 export function review(root,params){
  const planned=store.entries.filter(e=>data.cards[e.id]),pending=due()
- if(params.has('due')&&pending.length)return train(root,pending.slice(0,30))
+ if(signedIn()&&params.has('due')&&pending.length)return train(root,pending.slice(0,30))
  const i=params.get('topic')
  if(i!==null&&/^\d+$/.test(i)&&topics[i]){
   const {name,question,terms,task,group}=topics[i], es=byNames(terms)
   root.append(link('全部专题','#/topics','txtLink'),div('card',div('eyebrow',group),title(name),h('h2',{},question),sub(task),
    row(link('对比前两项',compareURL(es.slice(0,2))),link('对比前三项',compareURL(es.slice(0,3))),link('专题自测','#/quiz?topic='+i,'go'),link('复习中心','#/study'))),
-   heading('研读顺序',div('subtle','已练 '+es.filter(e=>data.cards[e.id]?.count).length+' / '+es.length)))
+   heading('研读顺序',signedIn()&&div('subtle','已练 '+es.filter(e=>data.cards[e.id]?.count).length+' / '+es.length)))
   collection(root,es);return
  }
+ if(!signedIn())return root.append(loginPanel('复习'))
  root.append(title('复习中心'),meter('review'),sub('根据回忆难度调整下次复习时间。学习记录和笔记保存在当前浏览器。'),
  div('card',heading('待复习 '+pending.length+' 张',div('subtle','今日已练 '+(data.days[today()]||0)+' 次')),
  row(pending.length?btn('开始复习',()=>train(root,pending.slice(0,30)),'go'):null,planned.length?btn('加练 10 张',()=>train(root,shuffle(planned).slice(0,10))):null,link('随堂自测','#/quiz'),link('从教材选卡','#/books'))),
@@ -206,6 +209,7 @@ export function review(root,params){
 }
 function backReview(root){root.replaceChildren();location.hash='#/study';review(root,new URLSearchParams())}
 function train(root,es){
+ if(!requireLogin())return
  let index=0
  function draw(){
   window.scrollTo(0,0)
