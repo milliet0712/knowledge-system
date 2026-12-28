@@ -1,5 +1,3 @@
-// 我的收藏：只读这台设备上收藏的条目。
-// 收藏数据存在 localStorage，与知识库数据（IndexedDB）分开，互不影响。
 import { h, typeChip, toast, confirmDialog } from '../ui.js';
 import { store, getEntry } from '../store.js';
 import { href } from '../common.js';
@@ -18,7 +16,7 @@ export function renderFavorites(root) {
   const note = h(
     'p',
     { class: 'card-note' },
-    '收藏只存在这台设备的浏览器里，不会上传，也不会同步到别的设备。清除浏览器数据会一并清掉。'
+    '收藏随当前账户同步。换设备后可在「我的」点击「立即同步」。'
   );
 
   root.appendChild(head);
@@ -52,7 +50,7 @@ export function renderFavorites(root) {
             class: 'ghost',
             onclick: async () => {
               const ok = await confirmDialog('清空收藏', `确定清空全部 ${entries.length} 条收藏？不可恢复。`, '清空');
-              if (!ok) return;
+              if (!ok || !box.isConnected) return;
               clearFavs();
               toast('已清空收藏', 'ok');
               draw();

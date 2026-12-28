@@ -11,7 +11,7 @@ const button=(text,onclick,cls='lightBtn')=>h('button',{class:cls,onclick},text)
 const unique=(set,key)=>[...new Set(set.map(x=>x.paper[key]))]
 const cn=questions.filter(x=>!x.paper.extension),tw=questions.filter(x=>x.paper.extension)
 const base='#/quiz?past='
-const key='zhiyu-past-progress-v1'
+import {records,save} from './learning.js'
 export function pastIntro(){
  return box('card pastIntro',box('',h('h2',{},'历年考研真题'),note(cn.length+' 条大陆考研题目 · '+tw.length+' 条拓展练习 · 按分支、院校和年份选题')),link('真题自测',base+'cn','go'))
 }
@@ -53,7 +53,7 @@ function select(title,options,onchange){
  return h('select',{'aria-label':title,onchange,class:'input'},h('option',{value:''},title),...options.map(v=>h('option',{value:v},v)))
 }
 export function pastMarks(){
- try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}
+ return records.marks
 }
 export function past(root,params){
  const ext=params.get('past')==='tw',pool=ext?tw:cn,url=base+(ext?'tw':'cn')
@@ -95,7 +95,7 @@ export function past(root,params){
  }
  function browse(){
   panel.replaceChildren(link('← 全部分支',url,'txtLink'),h('h1',{},fields[branch]),meter('quiz'),info,
-   note('每轮最多 5 题，首次联网查看要点计 1 轮，与随堂自测共用额度。仅提交本轮题号和额度核验信息，草稿与自评留在本浏览器。'),
+   note('每轮最多 5 题，首次联网查看要点计 1 轮，与随堂自测共用额度。自评结果随账户同步，作答草稿不上传。'),
    box('pastFilters',school,year,state,search),list)
   filter()
  }
@@ -139,7 +139,7 @@ export function past(root,params){
     recordAttempt('past')
     if(!done)missed.push(q)
     marks[q.id]=done?'done':'again'
-    try{localStorage.setItem(key,JSON.stringify(marks))}catch{}
+    save()
     index++
     render()
    }

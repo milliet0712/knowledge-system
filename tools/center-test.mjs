@@ -7,7 +7,18 @@ import {roundData} from '../server/protection.mjs'
 let calls=0
 import {configureAccess,updateAccess} from '../js/access.js'
 import {studyDate as currentDay} from '../js/limits.js'
-updateAccess({until:0})
+import {connect,configureLearning,flush,records,merge,save} from '../js/learning.js'
+const users=new Map()
+configureLearning(async b=>{
+ const saved=users.get(b.owner)||{revision:0,state:null}
+ if(b.action==='read')return saved
+ assert.equal(b.revision,saved.revision)
+ const next={revision:b.revision+1,state:b.state}
+ users.set(b.owner,next)
+ return next
+})
+const login=owner=>connect({owner,until:0},updateAccess)
+await login('first')
 configureAccess(async(kind,ids)=>{
  if(ids)calls++
  return {until:0,d:currentDay(),quiz:Math.min(calls,5),allowed:calls<=5,data:ids&&calls<=5?roundData(ids):undefined}
@@ -38,6 +49,12 @@ localStorage.setItem('kb-favorites',JSON.stringify([{id:tid,at:1}]))
 localStorage.setItem('zhiyu-past-progress-v1',JSON.stringify({[questions[0].id]:'again'}))
 await import('../js/app.js')
 await pause()
+await visit('#/center','导入本机旧记录')
+assert.equal(records.study.notes[tid],undefined)
+assert.equal(users.size,0)
+q('details input[type=checkbox]').click()
+await click('确认导入')
+assert.equal(users.get('first').state.study.notes[tid],'我的笔记')
 await visit('#/e/'+tid,'知识详解')
 await visit('#/center','个人学习中心')
 assert.deepEqual([...root.querySelectorAll('.lcStats strong')].map(n=>n.textContent),['1','1','1','1'])
@@ -65,5 +82,28 @@ assert.equal(activity().days[studyDate()].past,1)
 assert.equal(q('.lcHero progress').value,3)
 assert(!root.querySelector('a[href*="again=1"]'))
 assert.equal(JSON.parse(localStorage.getItem('lingua-study-1')).notes[tid],'我的笔记')
+await flush()
+await connect(null,updateAccess)
+assert(!records.study.notes[tid])
+await login('second')
+assert(!records.study.notes[tid]&&!records.fav[tid]&&!records.marks[questions[0].id])
+assert(!root.textContent.includes('导入本机旧记录'))
+await login('first')
+assert.equal(records.log.goal,3)
+save()
+await flush()
+records.study.notes[tid]='更新笔记'
+save()
+await flush()
+assert.equal(users.get('first').state.study.notes[tid],'更新笔记')
+assert.equal(records.marks[questions[0].id],'done')
+const base=structuredClone(records),mine=structuredClone(records),other=structuredClone(records)
+mine.study.notes[tid]='手机'
+other.study.notes[tid]='电脑'
+mine.log.days[studyDate()].quiz++
+other.log.days[studyDate()].quiz++
+const merged=merge(base,mine,other)
+assert(merged.study.notes[tid].includes('手机')&&merged.study.notes[tid].includes('电脑'))
+assert.equal(merged.log.days[studyDate()].quiz,3)
 console.log('PASS personal learning center, old progress, time zone, review, quiz, past re-practice')
 w.close()

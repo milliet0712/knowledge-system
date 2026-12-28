@@ -170,3 +170,5 @@ boot();
 window.addEventListener('study-access',event=>{
  if(store.ready&&(event.detail?.sessionChanged||['/compare','/center'].includes(parseHash().path)))route()
 })
+
+window.addEventListener('learning-ready',()=>{if(store.ready&&location.hash==='#/center')route()})

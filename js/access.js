@@ -11,7 +11,7 @@ export function loginPanel(title){
  return h('section',{class:'card',role:'status'},
   h('h1',{},title),h('h2',{},'登录后即可使用'),
   h('p',{},'免费账户可保存笔记和收藏、同时对比 2 条知识，每天复习 20 张卡片、自测 5 轮。'),
-  h('p',{class:'subtle'},'登录后会自动返回这里。笔记、收藏和学习记录保存在当前浏览器。'),
+  h('p',{class:'subtle'},'登录后会自动返回这里。笔记、收藏和学习记录随账户同步。'),
   h('div',{class:'actions'},h('button',{class:'go',onclick:requireLogin},'登录 / 免费注册'),
    h('a',{class:'lightBtn',href:'#/list'},'浏览百科'),h('a',{class:'lightBtn',href:'#/topics'},'阅读专题')))
 }

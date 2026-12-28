@@ -15,10 +15,8 @@ const btn=(label,fn,cl='lightBtn')=>h('button',{class:cl,onclick:fn},label)
 const title=s=>h('h1',{},s),sub=s=>h('p',{class:'subtle'},s)
 const heading=(s,...extra)=>div('sectionHead',h('h2',{},s),...extra)
 const row=(...kids)=>div('actions',...kids)
-const key='lingua-study-1'
-let data={cards:{},notes:{},errors:[],days:{},material:[]}
-try{Object.assign(data,JSON.parse(localStorage.getItem(key)))}catch{}
-function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{toast('存储不可用，请导出学习记录','err')}}
+import {study as data,save} from './learning.js'
+
 
 const due=()=>store.entries.filter(e=>data.cards[e.id]?.due<=Date.now()).sort((a,b)=>data.cards[a.id].due-data.cards[b.id].due)
 const byNames=names=>names.map(find).filter(Boolean)
@@ -137,7 +135,7 @@ export function detailTools(root,e){
  note.value=signedIn()?data.notes[e.id]||'':''
  root.append(div('tools',row(btn('参考文献',()=>document.getElementById('references')?.scrollIntoView({block:'start'})),btn(signedIn()&&data.cards[e.id]?'查看复习计划':'加入复习',()=>{if(!requireLogin())return;stash([e]);location.hash='#/study'},'go'),
  link('加入对比',compareURL([e])),btn('反馈纠错',()=>{const box=document.getElementById('feedback');if(box){box.open=true;box.scrollIntoView({block:'start'});box.querySelector('select').focus({preventScroll:true})}}),btn('保存图片',()=>requireLogin()&&picture([e])),btn('复制链接',share),btn('打印 / PDF',()=>requireLogin()&&window.print())),
- !signedIn()?btn('登录写笔记',requireLogin):h('details',{},h('summary',{},note.value?'查看我的笔记':'写笔记'),note,btn('保存笔记',()=>{data.notes[e.id]=note.value.trim();save();toast('笔记已更新')}))))
+ !signedIn()?btn('登录写笔记',requireLogin):h('details',{},h('summary',{},note.value?'查看我的笔记':'写笔记'),note,btn('保存笔记',()=>{data.notes[e.id]=note.value.trim();save();toast('笔记已更新，正在同步')}))))
 }
 export function compare(root,params,verified=false){
  const es=params.has('ids')?[...new Set(params.get('ids').split(','))].map(getEntry).filter(Boolean).slice(0,5):byNames(trio).slice(0,2)
@@ -195,7 +193,7 @@ export function review(root,params){
   collection(root,es);return
  }
  if(!signedIn())return root.append(loginPanel('复习'))
- root.append(title('复习中心'),meter('review'),sub('根据回忆难度调整下次复习时间。学习记录和笔记保存在当前浏览器。'),
+ root.append(title('复习中心'),meter('review'),sub('根据回忆难度调整下次复习时间。学习记录和笔记随账户同步。'),
  div('card',heading('待复习 '+pending.length+' 张',div('subtle','今日已练 '+(data.days[today()]||0)+' 次')),
  row(pending.length?btn('开始复习',()=>train(root,pending.slice(0,30)),'go'):null,planned.length?btn('加练 10 张',()=>train(root,shuffle(planned).slice(0,10))):null,link('随堂自测','#/quiz'),link('从教材选卡','#/books'))),
  heading('选择专题'),row(link('浏览全部专题','#/topics'),btn('使用收藏',()=>{const es=store.entries.filter(x=>isFav(x.id));if(!es.length)return toast('先在百科中收藏条目');stash(es);refresh()})),

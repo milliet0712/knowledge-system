@@ -1,3 +1,4 @@
+import {learning,learningTables} from './learning.mjs'
 import {applicationTables,apply,latest} from './applications.mjs'
 import {privateOffset,studioSchema} from './studio.mjs'
 import {within,roundData} from './protection.mjs'
@@ -26,7 +27,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
   const {value,done}=await reader.read()
   if(done)break
   size+=value.length
-  if(size>(url.pathname==='/api/admin/import'?128000:url.pathname==='/api/admin/studio'?32768:4096)){await reader.cancel();return error(413,'请求过长')}
+  if(size>(url.pathname==='/api/learning'?524288:url.pathname==='/api/admin/import'?128000:url.pathname==='/api/admin/studio'?32768:4096)){await reader.cancel();return error(413,'请求过长')}
   rawBody+=decoder.decode(value,{stream:true})
  }
  let b
@@ -38,6 +39,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
    ...tables(sql),quotaTable(sql),...feedbackTables(sql),
    sql('CREATE TABLE IF NOT EXISTS local_logins(email_id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL,hint TEXT,salt TEXT,verifier TEXT,recovery TEXT)'),
    sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
+   ...learningTables(sql),
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
    sql('CREATE TABLE IF NOT EXISTS bank_editions(version INTEGER PRIMARY KEY,original INTEGER)'),
@@ -80,17 +82,18 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
  }
  const raw=embedded?req.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{40})$/)?.[1]:req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-zhiyu=([a-f0-9]{40})(?:;|$)/)?.[1]
  const sid=raw?await hash(raw):null
- const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
+ const user=sid?await sql('SELECT name,until FROM learners WHERE (session=? AND expires>?) OR name=(SELECT name FROM devices WHERE session=? AND expires>?)',sid,now,sid,now).first():null
  if(path.startsWith('/api/email/'))return emailAuth({sid,req,path,b,user,sql,db,hash,random,loginReply,now,reply,error})
  if(path==='/api/me'&&b.visit===true)await metric(sql,now,'visit',b.first===true).run().catch(()=>{})
  const catalog=path==='/api/me'&&b.catalog===true?await sql('SELECT count(*) AS imported,(SELECT original FROM bank_editions WHERE version=1) AS original FROM private_bank WHERE state=\'live\'').first():null
  const profile=user&&catalog?await sql('SELECT hint FROM local_logins WHERE name=?',user.name).first():null
  if(path==='/api/me')return reply({...user,...(user&&catalog?{application:await latest(sql,user.name)||null}:{}),...(catalog?{catalog:{total:bankSize(catalog.imported,catalog.original),imported:catalog.imported,exam:40}}:{}),...(configured(env,url.origin)?{wx:true}:{}),...(catalog?{emailEnabled:true,bound:!!profile,emailHint:profile?.hint}:{})})
  if(path==='/api/logout'){
-  if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
+  if(sid)await db.batch([sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid),sql('DELETE FROM devices WHERE session=?',sid)])
   return embedded?reply({}):reply({},200,cookie(''))
  }
  if(!user)return error(401,'请先登录')
+ if(path==='/api/learning')return learning({sql,user,now,b,hash,error,reply})
  if(path==='/api/membership')return apply({sql,user,now,b,hash,reply,error})
  if(path==='/api/allowance'){
   if(!['status','review','quiz','compare'].includes(b.kind))return error(400,'未知练习类型')
@@ -101,7 +104,9 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
    const state=await allowance(sql,user,now,b.kind)
    return reply(state.allowed?{...state,data}:state)
   }
-  return reply(await allowance(sql,user,now,b.kind))
+  const status=await allowance(sql,user,now,b.kind)
+  if(b.kind==='status')status.owner=await hash('learning:'+user.name)
+  return reply(status)
  }
  if(path==='/api/redeem')return redeem({sql,user,b,hash,now,db,reply,error})
  if(path.startsWith('/api/wx/'))return payment({env,user,path,sql,reply,error,b,now,url})
@@ -132,16 +137,17 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
   const prompt=row[1],options=row.slice(2,5)
   for(let i=2;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]]}
   const ticket=random()
-  const issued=await sql(`UPDATE learners SET q=?,ticket=?,deadline=? WHERE session=? AND until>? AND expires>?
-   AND (?<=11 OR EXISTS(SELECT 1 FROM private_bank WHERE id=? AND revision=? AND state='live')) RETURNING q`,q,ticket,now+900000,sid,now,now,q,q-privateOffset,row.revision??0).first()
+  const issued=await sql(`UPDATE learners SET q=?,ticket=?,deadline=? WHERE name=? AND until>?
+   AND (?<=11 OR EXISTS(SELECT 1 FROM private_bank WHERE id=? AND revision=? AND state='live')) RETURNING q`,q,await hash(sid+':'+ticket),now+900000,name,now,q,q-privateOffset,row.revision??0).first()
   if(!issued)return error(403,'登录或会员状态已变化，请重新进入账户')
   return reply({ticket,prompt,options,due:due.length,studied:pool.length-unseen.length,total:pool.length,source:sourceOf(q,row)})
  }
  if(path==='/api/answer'){
   if(typeof b.ticket!=='string'||!/^[a-f0-9]{40}$/.test(b.ticket)||typeof b.choice!=='string')return error(409,'题目已失效，请重新取题')
   // Bind the last result to this session, ticket and exact choice. A new question replaces it.
-  const receipt='done:'+await hash(b.ticket+':'+b.choice)
-  const t=await sql('SELECT q,ticket FROM learners WHERE session=? AND ticket IN (?,?) AND deadline>? AND until>?',sid,b.ticket,b.retry===true?receipt:b.ticket,now,now).first()
+  const bound=await hash(sid+':'+b.ticket)
+  const receipt='done:'+await hash(bound+':'+b.choice)
+  const t=await sql('SELECT q,ticket FROM learners WHERE name=? AND ticket IN (?,?) AND deadline>? AND until>?',name,bound,b.retry===true?receipt:bound,now,now).first()
   if(!t)return error(409,'题目已失效，请重新取题')
   const q=t.q,row=await getQuestion(q)
   if(!row)return error(409,'此题已下架，请重新取题')
@@ -154,7 +160,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
   const level=correct?Math.min(5,(old?.level||0)+1):0
   const due=now+[600000,day,3*day,7*day,14*day,30*day][level]
   const [used]=await db.batch([
-   sql('UPDATE learners SET ticket=? WHERE session=? AND ticket=? AND deadline>? AND until>?',receipt,sid,b.ticket,now,now),
+   sql('UPDATE learners SET ticket=? WHERE name=? AND ticket=? AND deadline>? AND until>?',receipt,name,bound,now,now),
    sql('INSERT OR REPLACE INTO reviews SELECT ?,?,?,? WHERE changes()=1',name,q,level,due)
   ])
   if(!used.meta.changes)return error(409,'题目已更新，请重新取题')

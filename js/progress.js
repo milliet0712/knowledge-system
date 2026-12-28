@@ -1,18 +1,10 @@
-// Local activity only. Never store account identifiers, typed answers or note contents here.
 import {studyDate} from './limits.js'
-const key='zhiyu-activity-v1'
-let memory={days:{},recent:[],goal:10}
-export function activity(){
- try{
-  const saved=JSON.parse(localStorage.getItem(key))
-  if(saved?.days&&Array.isArray(saved.recent)&&Number.isInteger(saved.goal))memory=saved
- }catch{}
- return memory
-}
+import {records,save} from './learning.js'
+export function activity(){return records.log}
 function edit(fn){
- const a=activity()
- fn(a)
- try{localStorage.setItem(key,JSON.stringify(a));return true}catch{return false}
+ fn(records.log)
+ save()
+ return true
 }
 export function recordAttempt(kind,correct=false){
  edit(a=>{

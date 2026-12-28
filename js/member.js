@@ -1,3 +1,4 @@
+import {configureLearning,connect,flush} from './learning.js'
 import {configureAccess,updateAccess} from './access.js'
 import {h} from './ui.js'
 const label=h('button',{class:'icon-btn',onclick:open},'登录')
@@ -37,13 +38,13 @@ async function quota(kind,ids){
 }
 function publish(value){
  if(embedded)tell('access',{value})
- else updateAccess(value)
+ else connect(value,updateAccess)
 }
 let sequence=0
 async function syncAccess(user){
  const id=++sequence
  if(user&&!user.name){publish(null);return}
- if(user)publish({until:user.until})
+
  try{
   const value=await quota('status')
   if(sequence!==id)return
@@ -52,9 +53,40 @@ async function syncAccess(user){
    label.textContent='登录'
   }
   publish(value)
- }catch{}
+ }catch{if(user)notice.textContent='未能加载学习记录，请重新打开账户。'}
 }
-if(!embedded&&cloud)configureAccess(quota)
+async function learning(payload){
+ const headers={'Content-Type':'application/json'}
+ if(embedded){
+  if(!token)throw Error()
+  headers['X-Study-Panel']='1'
+  headers.Authorization='Bearer '+token
+ }
+ const id=sequence
+ const res=await fetch('/api/learning',{method:'POST',headers,credentials:embedded?'omit':'same-origin',body:JSON.stringify(payload),signal:AbortSignal.timeout(11000)})
+ if(id!==sequence&&res.status===401)throw Error()
+ if(res.status===401||res.status===403){
+  if(embedded)remember('')
+  publish(null)
+  throw Error()
+ }
+ return res.json()
+}
+if(!embedded&&cloud){configureAccess(quota);configureLearning(learning)}
+let pendingLogout
+function finishLogout(ok){
+ clearTimeout(pendingLogout)
+ pendingLogout=null
+ if(ok||confirm('有学习记录尚未同步。仍要退出并放弃未同步的修改吗？'))call('logout',{},home)
+}
+async function logout(){
+ if(embedded){
+  if(pendingLogout)return
+  pendingLogout=setTimeout(()=>finishLogout(false),15000)
+  tell('before-logout')
+ }
+ else finishLogout(await flush())
+}
 if(cloud)document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&!active&&(embedded?token:label.textContent==='账户'))syncAccess()
 })
@@ -227,7 +259,7 @@ function home(user,legacy=false){
  if(!embedded&&user.wx)wx=true
  label.textContent=user.name?'账户':'登录'
  const perks=p((user.catalog?'专业题库 '+user.catalog.total+' 道，含考研专项 '+user.catalog.exam+' 道。':'')+'免费对比 2 条，每天复习 20 张、自测 5 轮。会员可同时对比 3–5 条，复习与自测不限次数。'+'试运营价 ¥9.90 / 月（30 天），不自动续费。')
- const local=p('会员练习随账户保存。普通笔记、收藏与基础复习仅保存在当前浏览器，共用设备时请留意。')
+ const local=p('笔记、收藏和学习进度随账户同步。请在「我的」查看同步状态或导入旧记录。')
  if(!user.name){
   if(mail&&!legacy)return emailForm("login")
   function form(reg){
@@ -246,7 +278,7 @@ function home(user,legacy=false){
  cloud?applicationInfo(user.application):null,
  cloud?button(user.application?.status==='pending'?'查看申请进度':paid?'申请续费':'申请开通会员',()=>application(user),!paid):null,
  ...(paid?[button('进阶练习',()=>next(false),true),cloud&&catalog?.imported?button('站长精选 · '+catalog.imported+' 题',()=>next(false,undefined,true)):null,cloud?button('考研真题专项',papers):null,button('个性化复习',()=>next(true))]:wx?[]:[p('暂未开放在线支付。也可以使用站长发放的会员码。')]),
- cloud?button('兑换会员码',()=>redeemForm(user),!paid):null,wx?button(paid?'微信续期 30 天':'微信开通 30 天',checkout,true):null,mail&&user.bound?h('div',{},p('登录邮箱 · '+user.emailHint+'（未验证）'),button('修改密码与恢复码',()=>emailForm('change',user))):mail&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
+ cloud?button('兑换会员码',()=>redeemForm(user),!paid):null,wx?button(paid?'微信续期 30 天':'微信开通 30 天',checkout,true):null,mail&&user.bound?h('div',{},p('登录邮箱 · '+user.emailHint+'（未验证）'),button('修改密码与恢复码',()=>emailForm('change',user))):mail&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',logout))
 }
 function questionSource(source){
  const s=source||{kind:'知语原创 · 情境题'}
@@ -286,6 +318,11 @@ if(embedded){
    const id=e.data.id
    quota(e.data.kind,e.data.ids).then(value=>tell('quota-result',{id,value})).catch(()=>tell('quota-result',{id,failed:true}))
   }
+  if(e.data?.type==='learning'){
+   const {id,payload}=e.data
+   learning(payload).then(value=>tell('quota-result',{id,value})).catch(()=>tell('quota-result',{id,failed:true}))
+  }
+  if(e.data?.type==='can-logout'&&pendingLogout)finishLogout(e.data.ok)
   if(e.data?.type==='dismiss')box.close()
   if(e.data?.type==='visit')fetch('/api/me',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json','X-Study-Panel':'1'},body:JSON.stringify({visit:true,first:e.data.first===true})}).then(r=>{if(r.ok)tell('counted')}).catch(()=>{})
  })
@@ -314,7 +351,7 @@ if(cloud){
     localStorage.setItem('zhiyu-no-stats',off?'yes':'no')
     toggle.textContent=off?'已关闭访问统计 · 恢复':'关闭访问统计'
    }},optedOut?'已关闭访问统计 · 恢复':'关闭访问统计')
-   footer.append(h('div',{},'按日统计打开次数与估算访客数，不上传浏览记录。',toggle))
+   footer.append(h('div',{},'按日统计打开次数与估算访客数，不影响账户学习记录同步。',toggle))
   }
  }catch{}
 }

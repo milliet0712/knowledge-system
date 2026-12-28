@@ -36,10 +36,11 @@ export async function emailAuth({req,path,b,user,sid,sql,db,hash,random,loginRep
   const args=[id,name,email[0]+'***@'+email.split('@')[1],salt,await verifier(b.proof,salt),await digest(name,recoveryCode)]
   const insert='INSERT OR IGNORE INTO local_logins(email_id,name,hint,salt,verifier,recovery) '
   const [result]=await db.batch([
-   bind?sql(insert+'SELECT ?,?,?,?,?,? FROM learners WHERE name=? AND credential=? AND session=?',...args,name,credential,sid)
+   bind?sql(insert+'SELECT ?,?,?,?,?,? FROM learners WHERE name=? AND credential=? AND (session=? OR name=(SELECT name FROM devices WHERE session=?))',...args,name,credential,sid,sid)
        :sql(insert+'VALUES(?,?,?,?,?,?)',...args),
    bind?sql('UPDATE learners SET session=?,expires=?,ticket=NULL WHERE name=? AND changes()=1',session,expiry,name)
-       :sql('INSERT INTO learners(name,credential,session,expires) SELECT ?,?,?,? WHERE changes()=1',name,credential,session,expiry)
+       :sql('INSERT INTO learners(name,credential,session,expires) SELECT ?,?,?,? WHERE changes()=1',name,credential,session,expiry),
+   sql('DELETE FROM devices WHERE name=? AND changes()=1',name)
   ])
   if(!result.meta.changes)return error(409,bind?'绑定失败，请检查原登录码和邮箱是否已绑定':'无法注册，请尝试登录或使用其他邮箱')
   if(create)await metric(sql,now,'signup').run().catch(()=>{})
@@ -62,9 +63,10 @@ export async function emailAuth({req,path,b,user,sid,sql,db,hash,random,loginRep
  }
  // Rotate both credentials and revoke the prior session in a single D1 transaction.
  const [,updated]=await db.batch([
-  sql('UPDATE local_logins SET salt=?,verifier=?,recovery=? WHERE email_id=? AND verifier=? AND recovery=?'+(change?' AND EXISTS(SELECT 1 FROM learners WHERE name=? AND session=?)':''),
-   salt,await verifier(b.proof,salt),await digest(row.name,recoveryCode),id,row.verifier,row.recovery,...(change?[row.name,sid]:[])),
-  sql('UPDATE learners SET session=?,expires=?,ticket=NULL WHERE name=? AND changes()=1 RETURNING name,until',session,expiry,row.name)
+  sql('UPDATE local_logins SET salt=?,verifier=?,recovery=? WHERE email_id=? AND verifier=? AND recovery=?'+(change?' AND EXISTS(SELECT 1 FROM learners WHERE name=? AND (session=? OR name=(SELECT name FROM devices WHERE session=?)))':''),
+   salt,await verifier(b.proof,salt),await digest(row.name,recoveryCode),id,row.verifier,row.recovery,...(change?[row.name,sid,sid]:[])),
+  sql('UPDATE learners SET session=?,expires=?,ticket=NULL WHERE name=? AND changes()=1 RETURNING name,until',session,expiry,row.name),
+  sql('DELETE FROM devices WHERE name=? AND changes()=1',row.name)
  ])
  const account=updated.results[0]
  return account?loginReply({...account,recoveryCode},token):fail()

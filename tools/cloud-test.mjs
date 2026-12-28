@@ -27,6 +27,7 @@ async function api(path,data={},status=200,from=origin){
 assert.deepEqual((await api('me',{catalog:true})).catalog,{total:500,imported:0,exam:40})
 for(const kind of ['status','quiz','review','compare'])await api('allowance',{kind},401)
 await api('allowance',{kind:'quiz',ids:['test']},401)
+await api('learning',{action:'read'},401)
 const name='learner'
 await api('register',{name},403,'https://invalid.test')
 const {key}=await api('register',{name})
@@ -319,19 +320,43 @@ panelToken=''
  await panel('email/register',credentials,409)
  panelToken=created.sessionToken
  assert.equal((await panel('me')).name,created.name)
+ const owner=(await panel('allowance',{kind:'status'})).owner
+ const load={action:'read',owner}
+ assert.deepEqual(await panel('learning',load),{revision:0,state:null})
+ const save={action:'save',owner,revision:0,state:{
+  study:{cards:{item:{due:0,count:2}},notes:{item:'字'.repeat(2800)},days:{},material:[],errors:['item']},
+  fav:{item:2},marks:Object.fromEntries(pastQuestions.map(q=>[q.id,'again'])),log:{days:{},goal:5,recent:['item']}
+ }}
+ assert.equal((await panel('learning',save)).revision,1)
+ await panel('learning',{...save,state:{bad:true}},400)
+ await panel('learning',{...load,owner:'stranger'},403)
+ const deviceA=panelToken
+ const deviceB=(await panel('email/login',credentials)).sessionToken
+ panelToken=deviceB
+ assert.deepEqual((await panel('learning',load)).state,save.state)
+ assert.equal((await panel('learning',{...save,state:{...save.state,fav:{}}})).conflict,true)
+ panelToken=deviceA
+ assert.equal((await panel('learning',load)).revision,1)
  const reset={...credentials,proof:'c'.repeat(64),recoveryCode:created.recoveryCode}
  const recovered=await panel('email/recover',reset)
  assert.notEqual(recovered.recoveryCode,created.recoveryCode)
  assert(!(await panel('me')).name)
+ panelToken=deviceB
+ await panel('learning',load,401)
  await panel('email/recover',reset,403)
  await panel('email/login',credentials,403)
  panelToken=recovered.sessionToken
+ assert.equal((await panel('learning',load)).revision,1)
  await panel('email/change',{...credentials,currentProof:credentials.proof},403)
  const changed=await panel('email/change',{...credentials,currentProof:reset.proof})
  assert(changed.sessionToken)
  assert.equal((await panel('email/login',credentials)).name,created.name)
  const data=await panel('email/login',mail)
  panelToken=data.sessionToken
+ await panel('learning',load,403)
+ const second=(await panel('allowance',{kind:'status'})).owner
+ assert.equal((await panel('learning',{...load,owner:second})).state,null)
+ console.log('PASS cloud sync, concurrent devices, stale writes, password reset and account isolation')
  assert.equal((await panel('me')).name,name)
  assert.equal((await panel('membership',{action:'status'})).application,null)
  console.log('PASS D1 email, legacy binding, one-use recovery, credential rotation and isolation')

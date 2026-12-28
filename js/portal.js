@@ -1,3 +1,4 @@
+import {configureLearning,connect as syncAccount,flush} from './learning.js'
 import {configureAccess,updateAccess} from './access.js'
 import {h} from './ui.js'
 if(location.origin==='https://milliet0712.github.io') setup()
@@ -8,7 +9,7 @@ function setup(){
  document.querySelector('.top-actions').prepend(label)
  let serial=0
  const requests=new Map()
- configureAccess((kind,ids)=>new Promise((resolve,reject)=>{
+ function rpc(type,body){return new Promise((resolve,reject)=>{
   const id=++serial
   const timeout=setTimeout(()=>{requests.delete(id);reject()},12000)
   requests.set(id,data=>{
@@ -17,8 +18,10 @@ function setup(){
    if(data.failed)reject()
    else resolve(data.value)
   })
-  send('quota',{kind,id,ids})
- }))
+  send(type,{...body,id})
+ })}
+ configureAccess((kind,ids)=>rpc('quota',{kind,ids}))
+ configureLearning(payload=>rpc('learning',{payload}))
  const status=h('div',{role:'status',style:'padding:24px'})
  const close=h('button',{type:'button',class:'lightBtn',onclick:()=>box.close()},'关闭')
  const box=h('dialog',{class:'membership',style:'padding:0;max-height:94dvh'},status)
@@ -61,11 +64,12 @@ function setup(){
   if(type==='counted')try{localStorage.setItem('zhiyu-visit-day',new Date(Date.now()+28800000).toISOString().slice(0,10))}catch{}
   if(type==='access'){
    const value=e.data.value
-   updateAccess(value)
+   syncAccount(value,updateAccess)
    const days=Math.ceil((value?.until-Date.now())/86400000)
    if(value)label.textContent=days>0&&days<=7?'账户 · 即将到期':'账户'
    else label.textContent='登录'
   }
+  if(type==='before-logout')flush().then(ok=>send('can-logout',{ok}))
   if(type==='quota-result')requests.get(e.data.id)?.(e.data)
   if(type==='account')label.textContent=e.data.signed?'账户':'登录'
   if(type==='close')box.close()

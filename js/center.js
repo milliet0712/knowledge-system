@@ -1,3 +1,4 @@
+import {syncPanel} from './learning.js'
 import {h,toast} from './ui.js'
 import {store,getEntry} from './store.js'
 import {href} from './common.js'
@@ -43,7 +44,7 @@ function goalCard(log,today,pending,errors,retry){
  const input=h('input',{type:'number',min:1,max:100,step:1,required:true,value:log.goal,'aria-label':'每日目标项数'})
  const form=h('form',{class:'lcForm',hidden:true,onsubmit:e=>{
   e.preventDefault()
-  if(!setGoal(input.valueAsNumber)){toast('目标未保存，请检查输入和浏览器存储','err');return}
+  if(!setGoal(input.valueAsNumber)){toast('目标未保存，请检查输入','err');return}
   show(input.valueAsNumber)
   form.hidden=true
  }},h('label',{},'每天 ',input,' 项'),h('button',{class:'go'},'保存目标'),btn('取消',()=>{form.hidden=true}))
@@ -88,14 +89,14 @@ export function learningCenter(root,data,pending){
  const recent=log.recent.map(getEntry).filter(Boolean)
  const reading=panel(row(title('最近阅读'),recent.length?btn('清空最近阅读',()=>{
   if(!confirm('只清空最近阅读列表？笔记、收藏与练习进度都会保留。'))return
-  if(!clearRecent()){toast('无法更新浏览器存储','err');return}
+  if(!clearRecent()){toast('无法更新学习记录','err');return}
   reading.replaceChildren(title('最近阅读'),link('浏览百科','#/list'))
  },'keyword'):null),...(recent.length?recent.map(e=>link(e.name+' · '+e.type,href(e.id),'lcItem')):[link('浏览百科，开始第一篇阅读 →','#/list')]))
  const member=document.querySelector('[data-member-entry]')
  const stat=(name,value,url)=>h('a',{href:url},strong(value),name)
  root.append(box('learningCenter',
   row(h('h1',{},'个人学习中心'),h('span',{class:'lcDate'},today.date+' · 北京时间')),
-  small('本浏览器的学习记录 · 切换账户不会切换本机记录。'),
+  syncPanel(),
   box('lcStats',stat('到期卡片',pending.length,'#/study'),stat('随堂错题',errors.length,'#/quiz'),stat('我的笔记',notes.length,'#/notes'),stat('我的收藏',favIds().filter(getEntry).length,'#/fav')),
   box('lcGrid',goalCard(log,today,pending,errors,groups[0]?.url),chart(week)),
   box('lcGrid',panel(row(title('复习与错题'),link('选择专题','#/topics')),
@@ -106,5 +107,5 @@ export function learningCenter(root,data,pending){
    examPanel(marks,groups)),
   box('lcGrid',reading,panel(row(title('学习额度'),member?btn(isMember()?'会员中心':'查看账户',()=>member.click()):null),
    meter('review'),meter('quiz'),small('会员进阶练习随账户保存，可在账户中查看。'))),
-  small('保留已有复习和真题进度，按日的自测统计从本次更新开始。清除网站数据会删除本机记录。')))
+  small('笔记、收藏、学习目标、最近阅读和练习进度随账户同步。原始课件和作答草稿不上传。')))
 }

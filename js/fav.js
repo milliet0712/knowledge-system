@@ -1,63 +1,38 @@
-// 收藏：只存在本机浏览器里（localStorage），不上传服务器。
-// 每台设备、每个浏览器各存各的，所以「我的收藏」是每个人自己的记录。
-// 与知识库数据（IndexedDB）分开存：恢复初始数据、重新发布都不会动到收藏。
-
 import {signedIn,requireLogin} from './access.js'
-const KEY = 'kb-favorites';
-
-let mem = null; // localStorage 不可用时退回内存
-const listeners = new Set();
-
-function read() {
-  if (mem) return mem;
-  try {
-    const raw = localStorage.getItem(KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    mem = new Map((Array.isArray(arr) ? arr : []).map((f) => [f.id, f.at || 0]));
-  } catch (e) {
-    mem = new Map();
-  }
-  return mem;
+import {records,save} from './learning.js'
+const listeners=new Set()
+function write(){
+ save()
+ listeners.forEach(fn=>fn())
 }
-
-function write() {
-  const list = [...read().entries()].map(([id, at]) => ({ id, at }));
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list));
-  } catch (e) {
-    /* 隐私模式等场景写不进去，本次会话内仍可用 */
-  }
-  listeners.forEach((fn) => fn());
-}
-
 export function isFav(id) {
-  return signedIn()&&read().has(id);
+  return signedIn()&&Object.hasOwn(records.fav,id);
 }
 
 export function toggleFav(id) {
   if(!requireLogin())return false;
-  const m = read();
-  if (m.has(id)) m.delete(id);
-  else m.set(id, Date.now());
+  const m=records.fav;
+  if (Object.hasOwn(m,id)) delete m[id];
+  else m[id]=Date.now();
   write();
-  return m.has(id);
+  return Object.hasOwn(m,id);
 }
 
 export function favCount() {
-  return signedIn()?read().size:0;
+  return signedIn()?Object.keys(records.fav).length:0;
 }
 
 // 按收藏时间倒序（最近收藏的在前）
 export function favIds() {
-  return [...read().entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  return Object.entries(records.fav).sort((a, b) => b[1] - a[1]).map(([id]) => id);
 }
 
 export function favTime(id) {
-  return read().get(id) || 0;
+  return records.fav[id] || 0;
 }
 
 export function clearFavs() {
-  read().clear();
+  records.fav={};
   write();
 }
 
