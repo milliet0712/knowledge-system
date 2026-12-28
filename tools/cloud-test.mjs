@@ -280,6 +280,57 @@ await panel('next',{},401)
 panelToken=(await panel('login',{name:account.name,password:account.key})).sessionToken
 assert((await panel('me')).until>Date.now())
 console.log('PASS isolated panel registration, manual grant, practice, logout, login')
+await panel('logout')
+await panel('membership',{action:'status'},401)
+const entry=await panel('register',{name:'renewtester'})
+panelToken=entry.sessionToken
+const applyNow=until=>panel('membership',{action:'submit',until})
+const pending=(await applyNow(0)).application
+assert.equal((await applyNow(0)).application.id,pending.id)
+assert.equal((await panel('me',{catalog:true})).application.status,'pending')
+await panel('next',{},403)
+admin=''
+await api('admin/applications',{action:'list'},401)
+admin=env.ADMIN_KEY
+const decision=(a,until,action='approve',status=200)=>api('admin/applications',{action,until,id:a.id,note:'测试回复'},status)
+await decision(pending,0,'decline')
+assert.equal((await panel('membership',{action:'status'})).application.note,'测试回复')
+const another=(await applyNow(0)).application
+await panel('membership',{action:'cancel',id:another.id})
+await decision(another,0,'approve',409)
+const valid=(await applyNow(0)).application
+const accepted=await decision(valid,0)
+assert(accepted.until>Date.now())
+await decision(valid,0,'approve',409)
+assert.equal((await panel('me')).until,accepted.until)
+const renewal=(await applyNow(accepted.until)).application
+assert.equal(renewal.renewal,1)
+await decision(renewal,0,'approve',409)
+const renewed=await decision(renewal,accepted.until)
+assert.equal(renewed.until-accepted.until,30*86400000)
+const conversion=await api('admin/applications',{action:'list',status:'approved'})
+assert.equal(conversion.submitted,4)
+assert.equal(conversion.approved,2)
+assert.equal(conversion.renewed,1)
+assert.equal(conversion.pending,0)
+const manual=(await applyNow(renewed.until)).application
+await api('admin/change',{name:entry.name,action:'grant',until:renewed.until})
+assert.equal((await panel('membership',{action:'status'})).application.status,'approved')
+await decision(manual,renewed.until,'approve',409)
+db.prepare('UPDATE learners SET until=? WHERE name=?').run(Date.now()+3600000,entry.name)
+assert((await api('admin/members',{ending:true})).members.some(u=>u.name===entry.name))
+console.log('PASS membership application, deduplication, cancellation, approval, extension, reminders and reporting')
+await panel('logout')
+panelToken=''
+globalThis.fetch=async url=>Response.json(url.includes(':lookup')?{users:[{localId:'123',email:mail.email,emailVerified:true}]}:{idToken:'fake'})
+try{
+ const data=await panel('email/login',mail)
+ assert(data.sessionToken)
+ panelToken=data.sessionToken
+ assert.equal((await panel('me')).name,name)
+ assert.equal((await panel('membership',{action:'status'})).application,null)
+ console.log('PASS embedded email login and account isolation (mock Firebase)')
+}finally{globalThis.fetch=network}
 const fb={receipt:crypto.randomUUID(),entry:'th-input-hypothesis',kind:'补充文献',note:'请检查版本和页码',source:'Krashen (1982)'}
 const gh='https://milliet0712.github.io'
 const preflight=await worker.fetch(new Request(origin+'/api/feedback',{method:'OPTIONS',headers:{origin:gh}}),env)

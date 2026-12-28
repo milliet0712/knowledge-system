@@ -1,3 +1,4 @@
+import {applicationTables,apply,latest} from './applications.mjs'
 import {privateOffset,studioSchema} from './studio.mjs'
 import {within,roundData,guestRound} from './protection.mjs'
 import {feedbackTables,submit} from './feedback.mjs'
@@ -40,7 +41,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
    sql('CREATE TABLE IF NOT EXISTS bank_editions(version INTEGER PRIMARY KEY,original INTEGER)'),
    sql('INSERT OR IGNORE INTO bank_editions SELECT 1,min(448,count(*)) FROM cases'),
-   ...studioSchema(sql),
+   ...studioSchema(sql),...applicationTables(sql),
    sql('CREATE TABLE IF NOT EXISTS identities(uid TEXT PRIMARY KEY, name TEXT UNIQUE)'),
    sql('CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,name TEXT NOT NULL,total INTEGER,expiry INTEGER,code TEXT,paid INTEGER,tx TEXT UNIQUE)'),
    sql('CREATE INDEX IF NOT EXISTS owner_expiry ON orders(name,expiry)'),
@@ -79,15 +80,16 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
  const raw=embedded?req.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{40})$/)?.[1]:req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-zhiyu=([a-f0-9]{40})(?:;|$)/)?.[1]
  const sid=raw?await hash(raw):null
  const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
- if(path.startsWith('/api/email/'))return emailAuth({env,req,path,b,user,sql,db,hash,random,cookie,now,reply,error})
+ if(path.startsWith('/api/email/'))return emailAuth({env,req,path,b,user,sql,db,hash,random,loginReply,now,reply,error})
  if(path==='/api/me'&&b.visit===true)await metric(sql,now,'visit',b.first===true).run().catch(()=>{})
  const catalog=path==='/api/me'&&b.catalog===true?await sql('SELECT count(*) AS imported,(SELECT original FROM bank_editions WHERE version=1) AS original FROM private_bank WHERE state=\'live\'').first():null
- if(path==='/api/me')return reply({...user,...(catalog?{catalog:{total:bankSize(catalog.imported,catalog.original),imported:catalog.imported,exam:40}}:{}),...(configured(env,url.origin)?{wx:true}:{}),...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
+ if(path==='/api/me')return reply({...user,...(user&&catalog?{application:await latest(sql,user.name)||null}:{}),...(catalog?{catalog:{total:bankSize(catalog.imported,catalog.original),imported:catalog.imported,exam:40}}:{}),...(configured(env,url.origin)?{wx:true}:{}),...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
  if(path==='/api/logout'){
   if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
   return embedded?reply({}):reply({},200,cookie(''))
  }
  if(!user)return error(401,'请先登录')
+ if(path==='/api/membership')return apply({sql,user,now,b,hash,reply,error})
  if(path==='/api/allowance'){
   if(!['status','review','quiz','compare'].includes(b.kind))return error(400,'未知练习类型')
   if(b.ids!==undefined){

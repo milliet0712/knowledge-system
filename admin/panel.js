@@ -5,9 +5,11 @@ let key='',offset=0,timer,epoch=0,working=false
 const studio=questionStudio(api,load)
 function lock(){
  studio.reset()
+ appsSerial++;appStart=0;$('appFilter').selectedIndex=0
+ $('ending').checked=$('paid').checked=false
  queueStart=0;queueRequest++;$('queueState').selectedIndex=0
  clearCodes();clearTimeout(timer);key='';epoch++;offset=0
- for(const id of ['queue','queueMsg','queueCount','queuePage','stats','people','logs','msg','count','trend','issued','totals'])$(id).replaceChildren()
+ for(const id of ['appList','appStats','appMessage','appPage','emailStatus','queue','queueMsg','queueCount','queuePage','stats','people','logs','msg','count','trend','issued','totals'])$(id).replaceChildren()
  $('bank').value=$('key').value=$('filter').value=''
  $('board').hidden=$('leave').hidden=true
  $('gate').hidden=false
@@ -35,11 +37,13 @@ async function load(change){
  $('msg').textContent='处理中…'
  try{
   if(change)await api('change',change)
-  const d=await api('members',{filter:$('filter').value,paid:$('paid').checked,offset})
+  const d=await api('members',{filter:$('filter').value,paid:$('paid').checked,ending:$('ending').checked,offset})
   $('gate').hidden=true
   $('leave').hidden=$('board').hidden=false
   $('count').textContent='当前共 '+(d.bankSize??500)+' 题 · 含 40 道考研专项题、'+d.extra+' 道私有题'
+  $('emailStatus').textContent=d.emailConfigured?'已设置 Firebase 密钥。实际收发邮件请在前台验证。':'尚未配置 Firebase，当前可以通过用户名和登录码使用会员服务。'
   renderSummary(d)
+  loadApps()
   loadQueue()
   $('people').replaceChildren()
   if(!d.members.length)$('people').append(el('p','暂无匹配用户'))
@@ -54,7 +58,7 @@ async function load(change){
    }
    row.append(who,buttons);$('people').append(row)
   }
-  $('logs').replaceChildren(...d.logs.map(x=>el('p',new Date(x.stamp).toLocaleString('zh-CN')+' · '+x.name+' · '+({grant:'增加 30 天',revoke:'取消会员',code7:'兑换 7 天体验',code30:'兑换 30 天会员'}[x.action]||x.action))))
+  $('logs').replaceChildren(...d.logs.map(x=>el('p',new Date(x.stamp).toLocaleString('zh-CN')+' · '+x.name+' · '+({approval:'审核通过 · 增加 30 天',grant:'增加 30 天',revoke:'取消会员',code7:'兑换 7 天体验',code30:'兑换 30 天会员'}[x.action]||x.action))))
   if(!d.logs.length)$('logs').textContent='暂无操作'
   $('prev').disabled=!offset;$('next').disabled=!d.more;$('page').textContent='第 '+(offset/20+1)+' 页'
   $('msg').textContent=change?'会员状态已更新':''
@@ -201,3 +205,61 @@ async function loadQueue(){
 $('queueState').onchange=$('reloadQueue').onclick=()=>{queueStart=0;loadQueue()}
 $('older').onclick=()=>{queueStart-=10;loadQueue()}
 $('newer').onclick=()=>{queueStart+=10;loadQueue()}
+
+let appsSerial=0,appStart=0
+const appState={pending:'待审核',approved:'已通过',declined:'未通过',cancelled:'已撤回'}
+async function loadApps(){
+ const serial=++appsSerial
+ const status=$('appFilter').value,host=$('appList'),message=$('appMessage')
+ message.textContent='正在读取申请…';host.replaceChildren()
+ $('appPrev').disabled=$('appNext').disabled=true
+ try{
+  const data=await api('applications',{action:'list',status,start:appStart})
+  if(serial!==appsSerial)return
+  if(!data.items.length&&appStart){appStart-=10;return loadApps()}
+  const rate=data.submitted?Math.round(data.approved/data.submitted*1000)/10+'%':'—'
+  const metrics=[['待审核',data.pending],['7 天内到期',data.ending],['近 30 天申请',data.submitted],['其中通过',data.approved],['其中续费通过',data.renewed],['申请通过率',rate]]
+  $('appStats').replaceChildren(...metrics.map(([label,value])=>{
+   const tile=el('div','');tile.append(el('small',label),el('strong',String(value)));return tile
+  }))
+  message.textContent=data.items.length?'':'暂无'+appState[status]+'的申请'
+  $('appPage').textContent='第 '+(1+appStart/10)+' 页'
+  $('appPrev').disabled=!appStart;$('appNext').disabled=!data.more
+  for(const item of data.items){
+   const card=el('article','')
+   const expires=item.until?new Date(item.until).toLocaleString('zh-CN'):'无'
+   card.append(el('b','#'+item.id+' · '+item.name+' · '+(item.renewal?'续费':'开通')+' · ¥9.90 / 30 天'),
+    el('small','申请于 '+new Date(item.created).toLocaleString('zh-CN')+' · 当前到期时间 '+expires))
+   if(item.status==='pending'){
+    const input=el('textarea','')
+    input.placeholder='回复申请人（选填，最多 160 字）。请勿索取密码、验证码或登录码。'
+    input.maxLength=160;input.setAttribute('aria-label','回复申请 #'+item.id)
+    const row=el('div','','row')
+    for(const [action,title] of [['approve','通过并增加 30 天'],['decline','不通过']]){
+     const button=el('button',title,action==='approve'?'main':'danger')
+     button.onclick=async()=>{
+      const effect=action==='approve'?'会员有效期将增加 30 天，不会自动收款。':'会员有效期不变。'
+      if(!confirm('确认对「'+item.name+'」的申请 #'+item.id+' 执行「'+title+'」？'+effect))return
+      for(const node of row.children)node.disabled=true
+      try{
+       await api('applications',{id:item.id,action,until:item.until,note:input.value})
+       if(serial===appsSerial)await load()
+      }catch(e){
+       if(serial===appsSerial){message.textContent=e.message;for(const node of row.children)node.disabled=false}
+      }
+     }
+     row.append(button)
+    }
+    card.append(input,row)
+   }else card.append(el('p',appState[item.status]+' · '+new Date(item.decided).toLocaleString('zh-CN')+(item.note?' · '+item.note:'')))
+   host.append(card)
+  }
+ }catch(e){if(serial===appsSerial)message.textContent=e.message}
+}
+$('appFilter').onchange=$('refreshApps').onclick=()=>{appStart=0;loadApps()}
+$('appPrev').onclick=()=>{appStart=Math.max(0,appStart-10);loadApps()}
+$('appNext').onclick=()=>{appStart+=10;loadApps()}
+$('showEnding').onclick=()=>{
+ $('ending').checked=true;$('paid').checked=false;$('filter').value='';offset=0
+ load();$('search').scrollIntoView({block:'start'})
+}

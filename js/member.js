@@ -51,7 +51,7 @@ async function syncAccess(user){
 }
 if(!embedded&&cloud)configureAccess(quota)
 function registered(user){
- if(!user.key)return home(user)
+ if(!user.key)return setTimeout(()=>call('me',{catalog:true},home),0)
  label.textContent='账户'
  const code=h('input',{class:'input',readonly:true,value:user.key,'aria-label':'专属登录码',onclick:e=>e.target.select()})
  render(heading('请保存登录码'),p('用户名 · '+user.name),p('只显示一次。换设备登录时需要用户名和登录码，遗失后暂时无法找回。请保存到密码管理器，切勿转发。'),code,
@@ -89,7 +89,7 @@ async function call(path,body,done){
   if(!r.ok&&r.status>=500&&path==='answer'){reconnect(path,body,done);return}
   if(!r.ok){if(r.status===401){publish(null);home({})};notice.textContent=data.error;return}
   notice.textContent=''
-  if(cloud&&['login','register','me','logout','redeem','email/login'].includes(path))syncAccess(data)
+  if(cloud&&['login','register','me','logout','redeem','email/login','membership'].includes(path))syncAccess(data)
   done(data)
  }catch{reconnect(path,body,done)}
  finally{active=false}
@@ -125,7 +125,7 @@ function emailForm(mode,owner){
   h('form',{onsubmit:e=>{
    e.preventDefault()
    call('email/'+mode,{email:email.value,password:password.value},r=>{
-    if(!r.message){home(r);return}
+    if(!r.message){setTimeout(()=>call('me',{catalog:true},home),0);return}
     if(owner)home({...owner,bound:bind&&r.message.startsWith('绑定完成')})
     else emailForm('login')
     notice.textContent=r.message
@@ -149,13 +149,49 @@ function redeemForm(user){
   }},h('label',{},'兑换码',input),h('button',{class:'go',type:'submit'},'确认兑换'),button('返回账户',()=>{notice.textContent='';home(user)})))
  input.focus()
 }
+const day=86400000
+function renewalNotice(user){
+ const left=user.until-Date.now()
+ if(!user.until||left>7*day)return null
+ return h('div',{class:'renewalNotice',role:'status'},left>0?
+  '会员将在 '+Math.ceil(left/day)+' 天内到期。提前续费会从现有到期时间顺延。':
+  '会员已到期，学习记录仍保留。续费后可继续进阶练习。')
+}
+function applicationInfo(a){
+ if(!a)return null
+ const label={pending:'等待站长审核',approved:'已通过',declined:'未通过',cancelled:'已撤回'}[a.status]
+ return h('div',{class:'requestInfo'},
+  h('strong',{},(a.renewal?'续费':'开通')+'申请 #'+a.id+' · '+label),
+  h('div',{},'提交于 '+date(a.created)),
+  a.note?h('p',{},'站长回复 · '+a.note):null)
+}
+function application(user,action='status'){
+ const body={action,until:user.until,id:user.application?.id}
+ call('membership',body,result=>{
+  const updated={...user,...result},a=result.application
+  const pending=a?.status==='pending',paid=result.until>Date.now()
+  const back=button('返回账户',()=>call('me',{catalog:true},home))
+  render(heading('会员申请'),p('账户 · '+result.name),
+   h('div',{class:'planBox'},h('strong',{},'¥9.90 / 30 天'),h('div',{},'不限每日练习次数 · 进阶题库 · 多项对比')),
+   renewalNotice(updated),applicationInfo(a),
+   p(pending?'请等待站长核对。可回到账户查看处理结果，提交申请不会扣款。':
+     '由站长人工审核，提交不会扣款，也不会自动续费。'+(paid?'获批后顺延 30 天。':'获批后开通 30 天。')),
+   pending?button('刷新进度',()=>application(updated),true):
+    button(paid?'确认申请续费':'确认申请开通',()=>application(updated,'submit'),true),
+   pending?button('撤回申请',()=>{
+    render(heading('撤回申请 #'+a.id+'？'),p('撤回后可以重新申请，现有会员有效期保持不变。'),
+     button('确认撤回',()=>application(updated,'cancel'),true),button('保留申请',()=>application(updated)))
+   }):null,back)
+  box.scrollTop=0
+ })
+}
 let catalog
 function home(user){
  if(user.catalog)catalog=user.catalog
- if(!embedded&&user.emailEnabled)mail=true
+ if(user.emailEnabled)mail=true
  if(!embedded&&user.wx)wx=true
  label.textContent=user.name?'账户':'登录'
- const perks=p((user.catalog?'专业题库 '+user.catalog.total+' 道，含考研专项 '+user.catalog.exam+' 道。':'')+'免费对比 2 条，每天复习 20 张、自测 5 轮。会员可同时对比 3–5 条，复习与自测不限次数。'+(embedded?'向站长提供用户名即可申请开通，请勿发送登录码。':'试运营价 ¥9.90 / 月（30 天），不自动续费。'))
+ const perks=p((user.catalog?'专业题库 '+user.catalog.total+' 道，含考研专项 '+user.catalog.exam+' 道。':'')+'免费对比 2 条，每天复习 20 张、自测 5 轮。会员可同时对比 3–5 条，复习与自测不限次数。'+'试运营价 ¥9.90 / 月（30 天），不自动续费。')
  const local=p('会员练习随账户保存。普通笔记、收藏与基础复习仅保存在当前浏览器，共用设备时请留意。')
  if(!user.name){
   function form(reg){
@@ -165,13 +201,15 @@ function home(user){
    render(heading(reg?'创建账户':'登录知语'),perks,
     h('form',{onsubmit:e=>{e.preventDefault();call(reg?'register':'login',{name:name.value.trim(),password:pass.value},registered)}},
      h('label',{},'用户名',name),cloud&&reg?p('注册后自动生成专属登录码，请保存。无需填写邮箱或银行卡。'):h('label',{},cloud?'登录码':'密码',pass),h('button',{class:'go',type:'submit'},reg?'注册并登录':'登录'),
-     button(reg?'已有账户，登录':'免费注册',()=>form(!reg))),mail?button(reg?'邮箱注册':'邮箱登录',()=>emailForm(reg?'register':'login')):null,local)
+     button(reg?'已有账户，登录':'免费注册',()=>form(!reg))),mail?button(reg?'邮箱注册':'邮箱登录',()=>emailForm(reg?'register':'login')):null,mail&&!reg?button('忘记邮箱密码',()=>emailForm('reset')):null,local)
   }
   return form(false)
  }
  const paid=user.until>Date.now()
- render(heading(user.name),p(paid?'会员有效至 '+date(user.until):user.until?'会员已到期':'免费账户'),perks,
- ...(paid?[button('进阶练习',()=>next(false),true),cloud&&catalog?.imported?button('站长精选 · '+catalog.imported+' 题',()=>next(false,undefined,true)):null,cloud?button('考研真题专项',papers):null,button('个性化复习',()=>next(true))]:wx?[]:[p(embedded?'开通后重新打开账户即可查看。':'暂未开放在线支付。可向站长领取体验码。')]),
+ render(heading(user.name),p(paid?'会员有效至 '+date(user.until):user.until?'会员已到期':'免费账户'),renewalNotice(user),perks,
+ cloud?applicationInfo(user.application):null,
+ cloud?button(user.application?.status==='pending'?'查看申请进度':paid?'申请续费':'申请开通会员',()=>application(user),!paid):null,
+ ...(paid?[button('进阶练习',()=>next(false),true),cloud&&catalog?.imported?button('站长精选 · '+catalog.imported+' 题',()=>next(false,undefined,true)):null,cloud?button('考研真题专项',papers):null,button('个性化复习',()=>next(true))]:wx?[]:[p('暂未开放在线支付。也可以使用站长发放的会员码。')]),
  cloud?button('兑换会员码',()=>redeemForm(user),!paid):null,wx?button(paid?'微信续期 30 天':'微信开通 30 天',checkout,true):null,mail&&!user.bound&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
 }
 function questionSource(source){

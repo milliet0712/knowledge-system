@@ -17,6 +17,11 @@ summary{cursor:pointer;font-weight:600;color:#284fa4}#trend{overflow:auto;margin
 #inspect p{white-space:pre-wrap}#inspect .solution{color:#116552}#itemList button{max-width:100%;text-align:left}
 #studio .status{font-size:13px;border-radius:6px;background:#edf2f9;color:#375687;padding:3px 8px}
 #studio .live{background:#e1f4ed;color:#125b42}
+#appStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:9px}
+#appStats div{padding:12px;background:#eef4fc;color:#174798;border-radius:12px}
+#appList article{overflow-wrap:anywhere;padding:16px 0;border-bottom:1px solid #e6ebf2}
+#appList textarea{white-space:pre-wrap;font:inherit;margin:10px 0}
+#applications details{margin-top:18px}
 </style>
 <main><div class="row spread"><a href="https://milliet0712.github.io/knowledge-system/#/">◈ 知语 / 返回学习</a><button id="leave" hidden>锁定后台</button></div><h1>站长后台</h1>
 <section id="gate"><form id="login"><input id="key" type="password" placeholder="站长密钥" aria-label="站长密钥" required autocomplete="off"><button class="main">进入后台</button></form><p>仅供站长使用。密钥只在当前页面内存中使用，闲置 10 分钟后自动锁定。</p></section>
@@ -24,6 +29,17 @@ summary{cursor:pointer;font-weight:600;color:#284fa4}#trend{overflow:auto;margin
 <div hidden id="board"><section class="summary"><div class="row spread"><h2>运营概览</h2><button id="refresh">刷新数据</button></div><div id="stats"></div>
 <details open><summary>近 7 天趋势 · 北京时间</summary><div id="trend"></div>
 <small>从上线日起统计会员站首页与应用的打开次数，含刷新。访客由浏览器按天估算，同一个人换设备可能重复计数。横线表示尚无数据。</small></details></section>
+<section id="applications">
+<div class="row spread"><h2>开通与续费申请</h2><button id="refreshApps">刷新申请</button></div>
+<div id="appStats"></div>
+<p>申请通过率按近 30 天内提交的申请计算，包含待审核和已撤回的申请。通过申请会增加 30 天会员，不会扣款。请自行核实收款或赠送安排。</p>
+<div class="row"><label>处理状态 <select id="appFilter"><option value="pending">待审核</option><option value="approved">已通过</option><option value="declined">未通过</option><option value="cancelled">已撤回</option></select></label>
+<button id="showEnding">查看 7 天内到期账户</button></div>
+<p role="status" id="appMessage"></p><div id="appList"></div>
+<div class="row"><button id="appPrev">上一页</button><small id="appPage"></small><button id="appNext">下一页</button></div>
+<details><summary>邮箱登录配置</summary><p id="emailStatus"></p>
+<p>在 <a target="_blank" rel="noopener noreferrer" href="https://console.firebase.google.com/">Firebase 控制台</a> 为知语创建项目，启用 Authentication 的电子邮件地址和密码登录。将项目的 Web API Key 存到 Cloudflare 生产环境的 FIREBASE_API_KEY 密钥并部署。请勿替换站长密钥。部署后应使用自己的邮箱验证注册、登录和密码重置。</p></details>
+</section>
 <section><div class="row spread"><h2>反馈与纠错</h2><button id="reloadQueue">刷新反馈</button></div>
 <p>审核只记录处理进度。采纳后请核对来源，等网站内容更新后再标为已修正。</p>
 <div class="row"><label>状态 <select id="queueState"><option>待审核</option><option>已采纳</option><option>已修正</option><option>暂不采纳</option></select></label><small id="queueCount"></small></div>
@@ -35,7 +51,7 @@ summary{cursor:pointer;font-weight:600;color:#284fa4}#trend{overflow:auto;margin
 <div class="row"><button id="copy">复制全部</button><button id="clear">我已保存，隐藏明码</button></div></div>
 <p id="totals"></p><details><summary>最近 30 个兑换码 · 查看或作废</summary><div id="issued"></div></details></section>
 
-<section><h2>会员管理</h2><form id="search"><input type="search" id="filter" placeholder="搜索用户名" aria-label="搜索用户名"><label><input id="paid" type="checkbox"> 仅有效会员</label><button>查询</button></form>
+<section><h2>会员管理</h2><form id="search"><input type="search" id="filter" placeholder="搜索用户名" aria-label="搜索用户名"><label><input id="paid" type="checkbox"> 仅有效会员</label><label><input id="ending" type="checkbox"> 7 天内到期</label><button>查询</button></form>
 <p>手动开通不会发起扣款。续期从当前有效期结束时开始计算。</p>
 <div id="people"></div><div class="row"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></section>
 <section id="studio">
@@ -62,4 +78,4 @@ summary{cursor:pointer;font-weight:600;color:#284fa4}#trend{overflow:auto;margin
 <details><summary>批量导入 JSON 并直接发布</summary>
 <form id="upload"><input type="file" accept=".json" id="bank" required><button>导入题库</button></form><small>相同题干自动跳过。私有题仅通过此处导入数据库。请在本地保留原件，勿上传到公开 GitHub 仓库。</small></details></section>
 <section><h2>最近的会员操作</h2><div id="logs"></div></section></div></main>
-<script type="module" src="/admin/panel.js?v=19"></script></html>
+<script type="module" src="/admin/panel.js?v=20"></script></html>

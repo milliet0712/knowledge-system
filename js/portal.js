@@ -59,7 +59,13 @@ function setup(){
    }catch{}
   }
   if(type==='counted')try{localStorage.setItem('zhiyu-visit-day',new Date(Date.now()+28800000).toISOString().slice(0,10))}catch{}
-  if(type==='access')updateAccess(e.data.value)
+  if(type==='access'){
+   const value=e.data.value
+   updateAccess(value)
+   const days=Math.ceil((value?.until-Date.now())/86400000)
+   if(value)label.textContent=days>0&&days<=7?'账户 · 即将到期':'账户'
+   else label.textContent='登录'
+  }
   if(type==='quota-result')requests.get(e.data.id)?.(e.data)
   if(type==='account')label.textContent=e.data.signed?'账户':'登录'
   if(type==='close')box.close()
