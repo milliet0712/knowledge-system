@@ -59,6 +59,13 @@ function registered(user){
  button('已保存，进入账户',()=>{notice.textContent='';home({name:user.name,until:0})},true))
 }
 let active=false
+function reconnect(path,body,done){
+ notice.textContent='连接中断，请检查网络后重试。'
+ if(path==='answer'){
+  notice.replaceChildren(p('暂时无法确认判分结果。请在取题后 15 分钟内重试原选项。'),
+   button('重试本次作答',()=>call(path,{...body,retry:true},done),true))
+ }else if(embedded&&!panel.childElementCount)render(button('重试',open,true))
+}
 async function call(path,body,done){
  if(active)return
  active=true
@@ -79,11 +86,12 @@ async function call(path,body,done){
    if(data.sessionToken)remember(data.sessionToken)
    if(r.status===401||path==='logout'||(r.ok&&path==='me'&&!data.name))remember('')
   }
+  if(!r.ok&&r.status>=500&&path==='answer'){reconnect(path,body,done);return}
   if(!r.ok){if(r.status===401){publish(null);home({})};notice.textContent=data.error;return}
   notice.textContent=''
   if(cloud&&['login','register','me','logout','redeem','email/login'].includes(path))syncAccess(data)
   done(data)
- }catch{notice.textContent='连接失败，请检查网络后重试。';if(embedded&&!panel.childElementCount)render(button('重试',open,true))}
+ }catch{reconnect(path,body,done)}
  finally{active=false}
 }
 function open(){
@@ -141,7 +149,9 @@ function redeemForm(user){
   }},h('label',{},'兑换码',input),h('button',{class:'go',type:'submit'},'确认兑换'),button('返回账户',()=>{notice.textContent='';home(user)})))
  input.focus()
 }
+let catalog
 function home(user){
+ if(user.catalog)catalog=user.catalog
  if(!embedded&&user.emailEnabled)mail=true
  if(!embedded&&user.wx)wx=true
  label.textContent=user.name?'账户':'登录'
@@ -161,7 +171,7 @@ function home(user){
  }
  const paid=user.until>Date.now()
  render(heading(user.name),p(paid?'会员有效至 '+date(user.until):user.until?'会员已到期':'免费账户'),perks,
- ...(paid?[button('进阶练习',()=>next(false),true),cloud?button('考研真题专项',papers):null,button('个性化复习',()=>next(true))]:wx?[]:[p(embedded?'开通后重新打开账户即可查看。':'暂未开放在线支付。可向站长领取体验码。')]),
+ ...(paid?[button('进阶练习',()=>next(false),true),cloud&&catalog?.imported?button('站长精选 · '+catalog.imported+' 题',()=>next(false,undefined,true)):null,cloud?button('考研真题专项',papers):null,button('个性化复习',()=>next(true))]:wx?[]:[p(embedded?'开通后重新打开账户即可查看。':'暂未开放在线支付。可向站长领取体验码。')]),
  cloud?button('兑换会员码',()=>redeemForm(user),!paid):null,wx?button(paid?'微信续期 30 天':'微信开通 30 天',checkout,true):null,mail&&!user.bound&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
 }
 function questionSource(source){
@@ -179,15 +189,15 @@ function papers(){
   ...[[2019,8],[2020,7],[2021,7],[2024,18]].map(([year,n])=>button(year+' · '+(year===2024?'暨南大学 808':'中国海洋大学 964')+' · '+n+' 题',()=>next(false,year))),
   button('返回账户',()=>call('me',{catalog:true},home)))
 }
-function next(review,exam){
+function next(review,exam,curated=false){
  const back=button('返回账户',()=>call('me',{catalog:true},home))
- call('next',{review,exam},q=>{
-  render(heading(review?'个性化复习':exam?'考研真题专项':'进阶练习'))
+ call('next',{review,exam,curated},q=>{
+  render(heading(curated?'站长精选':review?'个性化复习':exam?'考研真题专项':'进阶练习'))
   if(!q.ticket){panel.append(p(q.next?'已完成到期复习。下一次在 '+date(q.next):'先完成一道进阶练习，生成你的复习计划。'),button('进阶练习',()=>next(false),true),back);return}
-  panel.append(p('已练 '+q.studied+' / '+q.total+(exam?'':' · 待复习 '+q.due)),questionSource(q.source),h('h3',{style:'white-space:pre-line'},q.prompt))
+  panel.append(p('已练 '+q.studied+' / '+q.total+(exam||curated?'':' · 待复习 '+q.due)),questionSource(q.source),h('h3',{style:'white-space:pre-line'},q.prompt))
   for(const choice of q.options)panel.append(button(choice,()=>call('answer',{ticket:q.ticket,choice},a=>{
    render(heading(a.correct?'回答正确':'再想一想'),questionSource(a.source||q.source),p('你的选择 · '+choice),p('正确答案 · '+a.answer),p(a.reason),
-    h('a',{href:'#/e/'+a.id,onclick:e=>{if(embedded){e.preventDefault();tell('term',{id:a.id})}box.close()}},'查阅「'+a.term+'」及文献'),p('下次复习 · '+date(a.due)),button('继续',()=>next(review,exam),true),exam?button('选择年份',papers):null,back)
+    h('a',{href:'#/e/'+a.id,onclick:e=>{if(embedded){e.preventDefault();tell('term',{id:a.id})}box.close()}},'查阅「'+a.term+'」及文献'),p('下次复习 · '+date(a.due)),button('继续',()=>next(review,exam,curated),true),exam?button('选择年份',papers):null,back)
   })))
   if(exam)panel.append(button('选择年份',papers))
   panel.append(back)

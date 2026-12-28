@@ -34,7 +34,7 @@ function setup(){
   frame.style.display='none'
   box.append(frame)
   timer=setTimeout(()=>{
-   status.replaceChildren(h('h2',{},'暂时无法连接会员服务'),h('p',{},'免费学习不受影响。可以切换网络后重试。'),h('button',{class:'go',onclick:connect},'重新连接'),close)
+   status.replaceChildren(h('h2',{},'暂时无法连接会员服务'),h('p',{},'百科、笔记和随堂自测仍可使用。会员服务和真题解析需要联网，请切换网络后重试。'),h('button',{class:'go',onclick:connect},'重新连接'),close)
   },12000)
  }
  function send(type,data={}){frame.contentWindow.postMessage({type,...data},origin)}

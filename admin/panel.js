@@ -1,7 +1,10 @@
+import {questionStudio} from './studio.js?v=19'
 const $=id=>document.getElementById(id)
 const el=(tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n}
 let key='',offset=0,timer,epoch=0,working=false
+const studio=questionStudio(api,load)
 function lock(){
+ studio.reset()
  queueStart=0;queueRequest++;$('queueState').selectedIndex=0
  clearCodes();clearTimeout(timer);key='';epoch++;offset=0
  for(const id of ['queue','queueMsg','queueCount','queuePage','stats','people','logs','msg','count','trend','issued','totals'])$(id).replaceChildren()
@@ -14,8 +17,14 @@ window.addEventListener('pagehide',lock)
 async function api(route,data){
  const id=epoch
  clearTimeout(timer);timer=setTimeout(lock,600000)
- const r=await fetch('/api/admin/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Admin-Key':key},body:JSON.stringify(data)})
- const obj=await r.json()
+ const controller=new AbortController()
+ const timeout=setTimeout(()=>controller.abort(),18000)
+ let r,obj
+ try{
+ r=await fetch('/api/admin/'+route,{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json','X-Admin-Key':key},body:JSON.stringify(data)})
+ obj=await r.json()
+ }catch{throw Error('连接中断，请重试。若已提交更改，请先刷新核对。')}
+ finally{clearTimeout(timeout)}
  if(id!==epoch)throw Error('后台已锁定')
  if(!r.ok){if(r.status===401)lock();throw Error(obj.error)}
  return obj
@@ -68,6 +77,7 @@ $('upload').onsubmit=async e=>{
   const result=await api('import',{rows})
   $('bank').value=''
   await load()
+  studio.refresh()
   alert('新增 '+result.added+' 题')
  }catch(e){alert(e.message)}
 }

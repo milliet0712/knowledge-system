@@ -1,3 +1,4 @@
+import {privateOffset,studioSchema} from './studio.mjs'
 import {within,roundData,guestRound} from './protection.mjs'
 import {feedbackTables,submit} from './feedback.mjs'
 import {quotaTable,allowance} from './allowance.mjs'
@@ -24,7 +25,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
   const {value,done}=await reader.read()
   if(done)break
   size+=value.length
-  if(size>(url.pathname==='/api/admin/import'?128000:4096)){await reader.cancel();return error(413,'请求过长')}
+  if(size>(url.pathname==='/api/admin/import'?128000:url.pathname==='/api/admin/studio'?32768:4096)){await reader.cancel();return error(413,'请求过长')}
   rawBody+=decoder.decode(value,{stream:true})
  }
  let b
@@ -39,6 +40,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
    sql('CREATE TABLE IF NOT EXISTS bank_editions(version INTEGER PRIMARY KEY,original INTEGER)'),
    sql('INSERT OR IGNORE INTO bank_editions SELECT 1,min(448,count(*)) FROM cases'),
+   ...studioSchema(sql),
    sql('CREATE TABLE IF NOT EXISTS identities(uid TEXT PRIMARY KEY, name TEXT UNIQUE)'),
    sql('CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,name TEXT NOT NULL,total INTEGER,expiry INTEGER,code TEXT,paid INTEGER,tx TEXT UNIQUE)'),
    sql('CREATE INDEX IF NOT EXISTS owner_expiry ON orders(name,expiry)'),
@@ -79,7 +81,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
  const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
  if(path.startsWith('/api/email/'))return emailAuth({env,req,path,b,user,sql,db,hash,random,cookie,now,reply,error})
  if(path==='/api/me'&&b.visit===true)await metric(sql,now,'visit',b.first===true).run().catch(()=>{})
- const catalog=path==='/api/me'&&b.catalog===true?await sql('SELECT count(*) AS imported,(SELECT original FROM bank_editions WHERE version=1) AS original FROM cases').first():null
+ const catalog=path==='/api/me'&&b.catalog===true?await sql('SELECT count(*) AS imported,(SELECT original FROM bank_editions WHERE version=1) AS original FROM private_bank WHERE state=\'live\'').first():null
  if(path==='/api/me')return reply({...user,...(catalog?{catalog:{total:bankSize(catalog.imported,catalog.original),imported:catalog.imported,exam:40}}:{}),...(configured(env,url.origin)?{wx:true}:{}),...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
  if(path==='/api/logout'){
   if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
@@ -103,36 +105,57 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
  const {name}=user
  if(!['/api/next','/api/answer'].includes(path))return error(404,'未知请求')
  if(!await within(sql,hash,now,path+':'+name,path==='/api/next'?30:60))return error(429,'请求过于频繁，请一分钟后继续。会员没有每日题量限制。')
- const extra=(await sql('SELECT content FROM cases ORDER BY rowid').all()).results.map(r=>JSON.parse(r.content))
- const questions=bank(extra,(await sql('SELECT original FROM bank_editions WHERE version=1').first()).original)
+ const questions=bank([],(await sql('SELECT original FROM bank_editions WHERE version=1').first()).original)
+ async function getQuestion(q){
+  if(q<=privateOffset)return questions.get(q)
+  const item=await sql("SELECT content,revision FROM private_bank WHERE id=? AND state='live'",q-privateOffset).first()
+  return item?Object.assign(JSON.parse(item.content),{revision:item.revision}):null
+ }
  if(path==='/api/next'){
+  const {results:active}=await sql("SELECT id FROM private_bank WHERE state='live'").all()
+  for(const item of active)questions.set(item.id+privateOffset,[])
   const {results:history}=await sql('SELECT q,level,due FROM reviews WHERE name=? ORDER BY level,due',name).all()
-  const pool=selectPool(questions,b.review,b.exam)
-  if(!pool.length)return error(400,'未找到该年份的题目')
+  const pool=b.curated===true&&!b.review?active.map(item=>item.id+privateOffset):selectPool(questions,b.review,b.exam)
+  if(!pool.length)return error(400,b.curated?'暂无已发布的精选题，请返回账户刷新':'未找到该年份的题目')
   const seen=new Set(history.map(r=>r.q))
-  const due=history.filter(r=>questions.has(r.q)&&r.due<=now)
-  if(b.review&&!due.length)return reply({next:history.length?Math.min(...history.map(r=>r.due)):null})
+  const current=history.filter(r=>questions.has(r.q))
+  const due=current.filter(r=>r.due<=now)
+  if(b.review&&!due.length)return reply({next:current.length?Math.min(...current.map(r=>r.due)):null})
   const unseen=pool.filter(i=>!seen.has(i))
   const q=b.review?due[0].q:unseen.length?unseen[Math.floor(Math.random()*unseen.length)]:pool[Math.floor(Math.random()*pool.length)]
-  const prompt=questions.get(q)[1],options=questions.get(q).slice(2,5)
+  const row=await getQuestion(q)
+  if(!row)return error(409,'题目已下架，请重新取题')
+  const prompt=row[1],options=row.slice(2,5)
   for(let i=2;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]]}
   const ticket=random()
-  const issued=await sql('UPDATE learners SET q=?,ticket=?,deadline=? WHERE session=? AND until>? AND expires>? RETURNING q',q,ticket,now+900000,sid,now,now).first()
+  const issued=await sql(`UPDATE learners SET q=?,ticket=?,deadline=? WHERE session=? AND until>? AND expires>?
+   AND (?<=11 OR EXISTS(SELECT 1 FROM private_bank WHERE id=? AND revision=? AND state='live')) RETURNING q`,q,ticket,now+900000,sid,now,now,q,q-privateOffset,row.revision??0).first()
   if(!issued)return error(403,'登录或会员状态已变化，请重新进入账户')
-  return reply({ticket,prompt,options,due:due.length,studied:pool.length-unseen.length,total:pool.length,source:sourceOf(q,questions.get(q))})
+  return reply({ticket,prompt,options,due:due.length,studied:pool.length-unseen.length,total:pool.length,source:sourceOf(q,row)})
  }
  if(path==='/api/answer'){
-  const t=await sql('UPDATE learners SET ticket=NULL WHERE session=? AND ticket=? AND deadline>? AND until>? RETURNING q',sid,String(b.ticket),now,now).first()
+  if(typeof b.ticket!=='string'||!/^[a-f0-9]{40}$/.test(b.ticket)||typeof b.choice!=='string')return error(409,'题目已失效，请重新取题')
+  // Bind the last result to this session, ticket and exact choice. A new question replaces it.
+  const receipt='done:'+await hash(b.ticket+':'+b.choice)
+  const t=await sql('SELECT q,ticket FROM learners WHERE session=? AND ticket IN (?,?) AND deadline>? AND until>?',sid,b.ticket,b.retry===true?receipt:b.ticket,now,now).first()
   if(!t)return error(409,'题目已失效，请重新取题')
-  const q=t.q,[term,,answer,,,reason]=questions.get(q)
-  if(!questions.get(q).slice(2,5).includes(b.choice))return error(400,'选项无效')
+  const q=t.q,row=await getQuestion(q)
+  if(!row)return error(409,'此题已下架，请重新取题')
+  const [term,,answer,,,reason]=row
+  if(!row.slice(2,5).includes(b.choice))return error(400,'选项无效')
   const correct=b.choice===answer
-  const old=await sql('SELECT level FROM reviews WHERE name=? AND q=?',name,q).first()
+  const old=await sql('SELECT level,due FROM reviews WHERE name=? AND q=?',name,q).first()
+  const result={correct,source:sourceOf(q,row),term,answer,reason,id:ids[q]||row[6]}
+  if(t.ticket===receipt)return old?reply({...result,due:old.due}):error(409,'请重新取题')
   const level=correct?Math.min(5,(old?.level||0)+1):0
   const due=now+[600000,day,3*day,7*day,14*day,30*day][level]
-  await sql('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?)',name,q,level,due).run()
+  const [used]=await db.batch([
+   sql('UPDATE learners SET ticket=? WHERE session=? AND ticket=? AND deadline>? AND until>?',receipt,sid,b.ticket,now,now),
+   sql('INSERT OR REPLACE INTO reviews SELECT ?,?,?,? WHERE changes()=1',name,q,level,due)
+  ])
+  if(!used.meta.changes)return error(409,'题目已更新，请重新取题')
   await metric(sql,now,'answer',correct).run().catch(()=>{})
-  return reply({correct,source:sourceOf(q,questions.get(q)),term,answer,reason,id:ids[q]||questions.get(q)[6],due})
+  return reply({...result,due})
  }
  return error(404,'未知请求')
 }
