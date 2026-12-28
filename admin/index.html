@@ -38,7 +38,7 @@ summary{cursor:pointer;font-weight:600;color:#284fa4}#trend{overflow:auto;margin
 <p role="status" id="appMessage"></p><div id="appList"></div>
 <div class="row"><button id="appPrev">上一页</button><small id="appPage"></small><button id="appNext">下一页</button></div>
 <details><summary>邮箱登录配置</summary><p id="emailStatus"></p>
-<p>在 <a target="_blank" rel="noopener noreferrer" href="https://console.firebase.google.com/">Firebase 控制台</a> 为知语创建项目，启用 Authentication 的电子邮件地址和密码登录。将项目的 Web API Key 存到 Cloudflare 生产环境的 FIREBASE_API_KEY 密钥并部署。请勿替换站长密钥。部署后应使用自己的邮箱验证注册、登录和密码重置。</p></details>
+<p>老用户请先用登录码进入原账户再绑定邮箱。忘记密码时使用一次性恢复码。请勿索要用户密码、登录码或恢复码。</p></details>
 </section>
 <section><div class="row spread"><h2>反馈与纠错</h2><button id="reloadQueue">刷新反馈</button></div>
 <p>审核只记录处理进度。采纳后请核对来源，等网站内容更新后再标为已修正。</p>
@@ -78,4 +78,4 @@ summary{cursor:pointer;font-weight:600;color:#284fa4}#trend{overflow:auto;margin
 <details><summary>批量导入 JSON 并直接发布</summary>
 <form id="upload"><input type="file" accept=".json" id="bank" required><button>导入题库</button></form><small>相同题干自动跳过。私有题仅通过此处导入数据库。请在本地保留原件，勿上传到公开 GitHub 仓库。</small></details></section>
 <section><h2>最近的会员操作</h2><div id="logs"></div></section></div></main>
-<script type="module" src="/admin/panel.js?v=20"></script></html>
+<script type="module" src="/admin/panel.js?v=21"></script></html>

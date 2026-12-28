@@ -31,7 +31,7 @@ export async function manage({b,path,env,now,hash,sql,reply,error,req,db}){
    sql('SELECT name,until FROM learners WHERE instr(name,?)>0 AND (?=0 OR until>?) AND (?=0 OR until<=?) ORDER BY rowid DESC LIMIT 21 OFFSET ?',filter,b.paid||b.ending?1:0,now,b.ending?1:0,now+7*86400000,offset),
    sql('SELECT name,action,stamp FROM actions ORDER BY rowid DESC LIMIT 8')
   ])
-  return reply({emailConfigured:!!env.FIREBASE_API_KEY,growth:await report(sql,now,db),...summary.results[0],members:people.results.slice(0,20),more:people.results.length>20,logs:logs.results})
+  return reply({emailConfigured:true,growth:await report(sql,now,db),...summary.results[0],members:people.results.slice(0,20),more:people.results.length>20,logs:logs.results})
  }
  if(path==='/api/admin/change'){
   const {name,action,until}=b

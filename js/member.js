@@ -89,7 +89,7 @@ async function call(path,body,done){
   if(!r.ok&&r.status>=500&&path==='answer'){reconnect(path,body,done);return}
   if(!r.ok){if(r.status===401){publish(null);home({})};notice.textContent=data.error;return}
   notice.textContent=''
-  if(cloud&&['login','register','me','logout','redeem','email/login','membership'].includes(path))syncAccess(data)
+  if(cloud&&['login','register','me','logout','redeem','email/login','email/register','email/bind','email/change','email/recover','membership'].includes(path))syncAccess(data)
   done(data)
  }catch{reconnect(path,body,done)}
  finally{active=false}
@@ -115,26 +115,53 @@ async function checkout(){
  })
 }
 let mail=false,wx=false
+async function proof(email,password){
+ const encode=s=>new TextEncoder().encode(s)
+ const key=await crypto.subtle.importKey('raw',encode(password),'PBKDF2',false,['deriveBits'])
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:encode('zhiyu:email:v1:'+email)},key,256)
+ return Array.from(new Uint8Array(bits),n=>n.toString(16).padStart(2,'0')).join('')
+}
+function receipt(data){
+ label.textContent='账户'
+ const code=h('input',{class:'input',readonly:true,value:data.recoveryCode,'aria-label':'一次性恢复码',onclick:e=>e.target.select()})
+ render(heading('保存一次性恢复码'),p('账户编号 · '+data.name),p('忘记密码时需要邮箱和这串恢复码。仅显示一次，请保存在密码管理器中，切勿发给他人。旧恢复码已失效。'),code,
+ button('复制恢复码',async()=>{try{await navigator.clipboard.writeText(code.value);notice.textContent='已复制'}catch{code.select();notice.textContent='请手动复制'}}),
+ button('已保存，进入账户',()=>call('me',{catalog:true},home),true))
+}
 function emailForm(mode,owner){
  notice.textContent=''
- const reg=mode==='register',reset=mode==='reset',bind=mode==='bind'
- const email=h('input',{class:'input',type:'email',required:true,autocomplete:'email',placeholder:'邮箱地址'})
- const password=h('input',{class:'input',type:'password',required:true,minlength:reg?12:1,maxlength:128,autocomplete:reg?'new-password':'current-password',placeholder:reg?'至少 12 位':'输入密码'})
- const title=({register:'邮箱注册',login:'邮箱登录',reset:'找回密码',bind:'绑定已验证邮箱'})[mode]
- render(heading(title),p('使用 Google Firebase 验证邮箱和管理密码。请勿使用其他网站的密码。'),
-  h('form',{onsubmit:e=>{
-   e.preventDefault()
-   call('email/'+mode,{email:email.value,password:password.value},r=>{
-    if(!r.message){setTimeout(()=>call('me',{catalog:true},home),0);return}
-    if(owner)home({...owner,bound:bind&&r.message.startsWith('绑定完成')})
-    else emailForm('login')
-    notice.textContent=r.message
-   })
-  }},h('label',{},'邮箱',email),reset?null:h('label',{},'密码',password),h('button',{class:'go',type:'submit'},reset?'发送重置链接':title),
-  mode==='login'?button('忘记密码',()=>emailForm('reset')):null,
-  !reg&&!reset?button('注册新邮箱',()=>emailForm('register',owner)):null,
-  button('返回',()=>home(owner||{}))),
-  p(owner?'先注册并验证邮箱，再在原账户中选择绑定。':'已有登录码？请先用登录码进入原账户，再绑定邮箱，避免建立两个账号。'))
+ const login=mode==='login',change=mode==='change',bind=mode==='bind',recover=mode==='recover'
+ const title={login:'邮箱登录',register:'邮箱注册',change:'修改密码',bind:'绑定邮箱',recover:'找回密码'}[mode]
+ const email=h('input',{class:'input',type:'email',required:true,autocomplete:'username',maxlength:254,placeholder:'邮箱地址'})
+ const secret=(placeholder,autocomplete='off')=>h('input',{class:'input',type:'password',required:true,autocomplete,maxlength:128,placeholder})
+ const extra=secret(bind?'注册时保存的 40 位登录码':recover?'已保存的 40 位恢复码':'当前密码',change?'current-password':'off')
+ const password=secret(login?'请输入密码':'15–128 个字符',login?'current-password':'new-password')
+ const confirm=secret('请再次输入密码','new-password')
+ const field=(label,input)=>h('label',{},label,input)
+ const submit=h('button',{class:'go',type:'submit'},login?'登录':recover?'重设密码':title)
+ const form=h('form',{onsubmit:async e=>{
+  e.preventDefault()
+  if(active||submit.disabled)return
+  const address=email.value.trim().toLowerCase()
+  if(!login&&(password.value.length<15||!password.value.trim())){notice.textContent='密码至少需要 15 个字符，建议使用长短语。';return}
+  if(!login&&password.value!==confirm.value){notice.textContent='两次密码不一致';return}
+  submit.disabled=true
+  notice.textContent='正在保护密码…'
+  try{
+   const payload={email:address}
+   if(change)payload.currentProof=await proof(address,extra.value)
+   if(bind)payload.loginCode=extra.value
+   if(recover)payload.recoveryCode=extra.value
+   payload.proof=await proof(address,password.value)
+   if(form.isConnected&&box.open)await call('email/'+mode,payload,login?registered:receipt)
+  }catch{notice.textContent='无法处理密码，请用新版浏览器通过 HTTPS 打开网站。'}
+  finally{submit.disabled=false}
+ }},field('邮箱',email),bind||recover||change?field(bind?'原登录码':recover?'一次性恢复码':'当前密码',extra):null,
+ field(login?'密码':'设置新密码',password),login?null:field('确认密码',confirm),submit)
+ render(heading(title),p('邮箱未验证，仅用作登录名。暂不发送验证或找回邮件。'),
+ bind?p('将绑定到账户 '+owner.name+'，保留原会员权益和登录码。'):recover?p('重设后会生成新恢复码。绑定过旧账户的用户也可用原登录码登录。'):change?p('修改后将生成新的恢复码。'):p('已有登录码？请先用登录码登录，再绑定邮箱，以保留会员权益。'),
+ form,login?button('免费注册',()=>emailForm('register')):null,login?button('忘记密码',()=>emailForm('recover')):null,
+ login?button('使用用户名和登录码',()=>home({},true)):button('返回',()=>home(owner||{})))
 }
 function redeemForm(user){
  const input=h('input',{class:'input',required:true,autocapitalize:'characters',autocomplete:'off',spellcheck:'false',maxlength:48,placeholder:'XXXXX-XXXXX-XXXXX-XXXXX'})
@@ -186,7 +213,7 @@ function application(user,action='status'){
  })
 }
 let catalog
-function home(user){
+function home(user,legacy=false){
  if(user.catalog)catalog=user.catalog
  if(user.emailEnabled)mail=true
  if(!embedded&&user.wx)wx=true
@@ -194,6 +221,7 @@ function home(user){
  const perks=p((user.catalog?'专业题库 '+user.catalog.total+' 道，含考研专项 '+user.catalog.exam+' 道。':'')+'免费对比 2 条，每天复习 20 张、自测 5 轮。会员可同时对比 3–5 条，复习与自测不限次数。'+'试运营价 ¥9.90 / 月（30 天），不自动续费。')
  const local=p('会员练习随账户保存。普通笔记、收藏与基础复习仅保存在当前浏览器，共用设备时请留意。')
  if(!user.name){
+  if(mail&&!legacy)return emailForm("login")
   function form(reg){
    notice.textContent=''
    const name=h('input',{class:'input',required:true,autocomplete:'username',placeholder:'3–32 位英文、数字、_ 或 -'})
@@ -201,7 +229,7 @@ function home(user){
    render(heading(reg?'创建账户':'登录知语'),perks,
     h('form',{onsubmit:e=>{e.preventDefault();call(reg?'register':'login',{name:name.value.trim(),password:pass.value},registered)}},
      h('label',{},'用户名',name),cloud&&reg?p('注册后自动生成专属登录码，请保存。无需填写邮箱或银行卡。'):h('label',{},cloud?'登录码':'密码',pass),h('button',{class:'go',type:'submit'},reg?'注册并登录':'登录'),
-     button(reg?'已有账户，登录':'免费注册',()=>form(!reg))),mail?button(reg?'邮箱注册':'邮箱登录',()=>emailForm(reg?'register':'login')):null,mail&&!reg?button('忘记邮箱密码',()=>emailForm('reset')):null,local)
+     button(reg?'已有账户，登录':'免费注册',()=>form(!reg))),mail?button(reg?'邮箱注册':'邮箱登录',()=>emailForm(reg?'register':'login')):null,local)
   }
   return form(false)
  }
@@ -210,7 +238,7 @@ function home(user){
  cloud?applicationInfo(user.application):null,
  cloud?button(user.application?.status==='pending'?'查看申请进度':paid?'申请续费':'申请开通会员',()=>application(user),!paid):null,
  ...(paid?[button('进阶练习',()=>next(false),true),cloud&&catalog?.imported?button('站长精选 · '+catalog.imported+' 题',()=>next(false,undefined,true)):null,cloud?button('考研真题专项',papers):null,button('个性化复习',()=>next(true))]:wx?[]:[p('暂未开放在线支付。也可以使用站长发放的会员码。')]),
- cloud?button('兑换会员码',()=>redeemForm(user),!paid):null,wx?button(paid?'微信续期 30 天':'微信开通 30 天',checkout,true):null,mail&&!user.bound&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
+ cloud?button('兑换会员码',()=>redeemForm(user),!paid):null,wx?button(paid?'微信续期 30 天':'微信开通 30 天',checkout,true):null,mail&&user.bound?h('div',{},p('登录邮箱 · '+user.emailHint+'（未验证）'),button('修改密码与恢复码',()=>emailForm('change',user))):mail&&!user.name.startsWith('u.')?button('绑定邮箱',()=>emailForm('bind',user)):null,local,button('退出登录',()=>call('logout',{},home)))
 }
 function questionSource(source){
  const s=source||{kind:'知语原创 · 情境题'}

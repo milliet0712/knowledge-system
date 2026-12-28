@@ -185,21 +185,16 @@ admin=''
 console.log('PASS private question workflow, ticket invalidation, score recovery and stable numbering')
 db.exec('UPDATE learners SET until=1')
 await api('next',{},403)
-await api('email/login',{},503)
 const network=globalThis.fetch
-let verified=false
-const mail={email:'tester@example.org',password:'unique-test-password'}
-env.FIREBASE_API_KEY='mock'
-globalThis.fetch=async url=>Response.json(url.includes(':lookup')?{users:[{localId:'123',email:mail.email,emailVerified:verified}]}:{idToken:'fake'})
-try{
- assert((await api('email/register',mail)).message)
- await api('email/reset',{email:mail.email})
- verified=true
- await api('email/bind',mail)
- await api('logout')
- assert.equal((await api('email/login',mail)).name,name)
- assert.equal((await api('me')).bound,true)
-}finally{globalThis.fetch=network}
+const mail={email:'tester@example.org',proof:'a'.repeat(64)}
+await api('email/bind',{...mail,loginCode:'bad'},409)
+const linked=await api('email/bind',{...mail,loginCode:key})
+assert.equal(linked.until,1)
+assert.equal(linked.name,name)
+await api('logout')
+await api('email/login',{...mail,proof:'b'.repeat(64)},403)
+assert.equal((await api('email/login',{...mail,email:mail.email.toUpperCase()})).name,name)
+assert.equal((await api('me',{catalog:true})).bound,true)
 await api('wx/create',{},503)
 // Simulated provider uses disposable keys. Test calls never contact WeChat.
 const algo={name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'}
@@ -322,15 +317,30 @@ assert((await api('admin/members',{ending:true})).members.some(u=>u.name===entry
 console.log('PASS membership application, deduplication, cancellation, approval, extension, reminders and reporting')
 await panel('logout')
 panelToken=''
-globalThis.fetch=async url=>Response.json(url.includes(':lookup')?{users:[{localId:'123',email:mail.email,emailVerified:true}]}:{idToken:'fake'})
-try{
+{
+ const credentials={email:'panel@example.org',proof:'b'.repeat(64)}
+ const created=await panel('email/register',credentials)
+ assert(created.recoveryCode&&created.sessionToken)
+ await panel('email/register',credentials,409)
+ panelToken=created.sessionToken
+ assert.equal((await panel('me')).name,created.name)
+ const reset={...credentials,proof:'c'.repeat(64),recoveryCode:created.recoveryCode}
+ const recovered=await panel('email/recover',reset)
+ assert.notEqual(recovered.recoveryCode,created.recoveryCode)
+ assert(!(await panel('me')).name)
+ await panel('email/recover',reset,403)
+ await panel('email/login',credentials,403)
+ panelToken=recovered.sessionToken
+ await panel('email/change',{...credentials,currentProof:credentials.proof},403)
+ const changed=await panel('email/change',{...credentials,currentProof:reset.proof})
+ assert(changed.sessionToken)
+ assert.equal((await panel('email/login',credentials)).name,created.name)
  const data=await panel('email/login',mail)
- assert(data.sessionToken)
  panelToken=data.sessionToken
  assert.equal((await panel('me')).name,name)
  assert.equal((await panel('membership',{action:'status'})).application,null)
- console.log('PASS embedded email login and account isolation (mock Firebase)')
-}finally{globalThis.fetch=network}
+ console.log('PASS D1 email, legacy binding, one-use recovery, credential rotation and isolation')
+}
 const fb={receipt:crypto.randomUUID(),entry:'th-input-hypothesis',kind:'补充文献',note:'请检查版本和页码',source:'Krashen (1982)'}
 const gh='https://milliet0712.github.io'
 const preflight=await worker.fetch(new Request(origin+'/api/feedback',{method:'OPTIONS',headers:{origin:gh}}),env)

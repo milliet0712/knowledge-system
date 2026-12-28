@@ -36,6 +36,7 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
  if(!ready){
   await db.batch([
    ...tables(sql),quotaTable(sql),...feedbackTables(sql),
+   sql('CREATE TABLE IF NOT EXISTS local_logins(email_id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL,hint TEXT,salt TEXT,verifier TEXT,recovery TEXT)'),
    sql('CREATE TABLE IF NOT EXISTS learners(name TEXT PRIMARY KEY, credential TEXT, session TEXT UNIQUE, expires INTEGER, until INTEGER DEFAULT 0, ticket TEXT, q INTEGER, deadline INTEGER)'),
    sql('CREATE TABLE IF NOT EXISTS reviews(name TEXT, q INTEGER, level INTEGER, due INTEGER, PRIMARY KEY(name,q))'),
    sql('CREATE TABLE IF NOT EXISTS cases(prompt TEXT PRIMARY KEY, content TEXT NOT NULL)'),
@@ -80,10 +81,11 @@ async function api(req,db,url,env,allowedOrigin=url.origin){
  const raw=embedded?req.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{40})$/)?.[1]:req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-zhiyu=([a-f0-9]{40})(?:;|$)/)?.[1]
  const sid=raw?await hash(raw):null
  const user=sid?await sql('SELECT name,until FROM learners WHERE session=? AND expires>?',sid,now).first():null
- if(path.startsWith('/api/email/'))return emailAuth({env,req,path,b,user,sql,db,hash,random,loginReply,now,reply,error})
+ if(path.startsWith('/api/email/'))return emailAuth({sid,req,path,b,user,sql,db,hash,random,loginReply,now,reply,error})
  if(path==='/api/me'&&b.visit===true)await metric(sql,now,'visit',b.first===true).run().catch(()=>{})
  const catalog=path==='/api/me'&&b.catalog===true?await sql('SELECT count(*) AS imported,(SELECT original FROM bank_editions WHERE version=1) AS original FROM private_bank WHERE state=\'live\'').first():null
- if(path==='/api/me')return reply({...user,...(user&&catalog?{application:await latest(sql,user.name)||null}:{}),...(catalog?{catalog:{total:bankSize(catalog.imported,catalog.original),imported:catalog.imported,exam:40}}:{}),...(configured(env,url.origin)?{wx:true}:{}),...(env.FIREBASE_API_KEY?{emailEnabled:true,bound:!!(user&&await sql('SELECT name FROM identities WHERE name=?',user.name).first())}:{})})
+ const profile=user&&catalog?await sql('SELECT hint FROM local_logins WHERE name=?',user.name).first():null
+ if(path==='/api/me')return reply({...user,...(user&&catalog?{application:await latest(sql,user.name)||null}:{}),...(catalog?{catalog:{total:bankSize(catalog.imported,catalog.original),imported:catalog.imported,exam:40}}:{}),...(configured(env,url.origin)?{wx:true}:{}),...(catalog?{emailEnabled:true,bound:!!profile,emailHint:profile?.hint}:{})})
  if(path==='/api/logout'){
   if(sid)await sql('UPDATE learners SET session=NULL,ticket=NULL WHERE session=?',sid).run()
   return embedded?reply({}):reply({},200,cookie(''))

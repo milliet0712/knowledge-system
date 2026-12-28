@@ -41,7 +41,7 @@ async function load(change){
   $('gate').hidden=true
   $('leave').hidden=$('board').hidden=false
   $('count').textContent='当前共 '+(d.bankSize??500)+' 题 · 含 40 道考研专项题、'+d.extra+' 道私有题'
-  $('emailStatus').textContent=d.emailConfigured?'已设置 Firebase 密钥。实际收发邮件请在前台验证。':'尚未配置 Firebase，当前可以通过用户名和登录码使用会员服务。'
+  $('emailStatus').textContent=d.emailConfigured?'邮箱密码登录已开启，邮箱尚未验证。':'邮箱登录未开启。'
   renderSummary(d)
   loadApps()
   loadQueue()
